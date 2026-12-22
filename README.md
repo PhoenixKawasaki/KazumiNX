@@ -2,5 +2,5 @@
 
 Kazumi on Switch w/ some Animeko features
 
-Source Project：Kazumi — https://github.com/Predidit/Kazumi
-Reference Project：Animeko — https://github.com/open-ani/ani；wiliwili — https://github.com/xfangfang/wiliwili
+- Source Project：Kazumi — https://github.com/Predidit/Kazumi
+- Reference Project：Animeko — https://github.com/open-ani/ani；wiliwili — https://github.com/xfangfang/wiliwili
