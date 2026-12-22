@@ -669,6 +669,22 @@ void testDanmakuParsing() {
     EXPECT(cache.size() == 64);
     EXPECT(cache.get("cover-65", out));
     EXPECT(out[0] == 0xEE);
+
+    // Byte-bounded cover cache for the My-page MB setting.
+    kazumi::ByteCoverCache bounded(10);
+    std::vector<uint8_t> four(4, 0x42);
+    bounded.put("a", four);
+    bounded.put("b", four);
+    EXPECT(bounded.size() == 2 && bounded.usedBytes() == 8);
+    bounded.setCapacityBytes(4);
+    EXPECT(bounded.size() == 1 && bounded.usedBytes() == 4);
+    EXPECT(!bounded.get("a", out) && bounded.get("b", out));
+    bounded.setCapacityBytes(0);
+    EXPECT(bounded.size() == 0 && bounded.usedBytes() == 0);
+    bounded.put("c", four);
+    EXPECT(bounded.size() == 0);
+    bounded.setCapacityBytes(20ull * 1024ull * 1024ull);
+    EXPECT(bounded.capacityBytes() == 20ull * 1024ull * 1024ull);
 }
 
 void testStaticResolver() {
@@ -1877,9 +1893,13 @@ void testBangumiAuthAndRuleImport() {
     auto doing = kazumi::BangumiSyncApi::parseDoingJson(http.responseBody);
     EXPECT(doing.ok() && doing.doingSubjectIds.size() == 4);
     EXPECT(doing.doingSubjectIds[0] == 101 && doing.doingSubjectIds[2] == 103);
-    http.responseBody = R"({"data":[{"id":55,"name":"Sample"}],"total":1})";
+    http.responseBody = R"({"data":[{"id":55,"name":"Sample","interest":{"updatedAt":1700000123}}],"total":1})";
     auto syncedPage = sync.fetchDoing("tester", "secret-token");
     EXPECT(syncedPage.doingSubjectIds.size() == 1 && syncedPage.doingSubjectIds[0] == 55);
+    EXPECT(syncedPage.updatedAt.size() == 1 && syncedPage.updatedAt[0] == 1700000123LL);
+    // MockHttp repeats this page for all five type buckets, so the deduped
+    // entry ends with the last bucket's local status (5=抛弃).
+    EXPECT(syncedPage.entries.size() == 1 && syncedPage.entries[0].second == 5);
     EXPECT(http.lastUrl.find("https://next.bgm.tv/p1/collections/subjects?limit=50&offset=0&subjectType=2&type=") == 0);
     http.responseBody = "{}";
     EXPECT(sync.addDoing(55, "secret-token"));
@@ -1906,6 +1926,34 @@ void testBangumiAuthAndRuleImport() {
            remoteSubject.item.coverUrl == "https://img");
     http.statusCode = 403;
     EXPECT(!sync.addDoing(55, "no-write-token"));
+    http.statusCode = 200;
+
+    auto& syncStore = kazumi::LocalStore::instance();
+    syncStore.loadFromJsonString("{}");
+    kazumi::BangumiItem timedItem;
+    timedItem.id = 777;
+    timedItem.name = "Timed";
+    EXPECT(syncStore.toggleFavorite(timedItem));
+    EXPECT(syncStore.setFavoriteStatus(777, 3, 1700000999LL));
+    EXPECT(syncStore.favoriteUpdatedAt(777) == 1700000999LL);
+    EXPECT(syncStore.loadFromJsonString(syncStore.toJsonString()));
+    EXPECT(syncStore.favoriteStatus(777) == 3);
+    EXPECT(syncStore.favoriteUpdatedAt(777) == 1700000999LL);
+    EXPECT(syncStore.removeFavorite(777));
+    const long long tombstone = syncStore.favoriteRemovedAt(777);
+    EXPECT(tombstone > 0);
+    EXPECT(syncStore.loadFromJsonString(syncStore.toJsonString()));
+    EXPECT(syncStore.favoriteRemovedAt(777) == tombstone && !syncStore.isFavorite(777));
+    EXPECT(syncStore.toggleFavorite(timedItem));
+    EXPECT(syncStore.favoriteRemovedAt(777) == 0 && syncStore.isFavorite(777));
+    syncStore.setCoverCacheSizeMb(100);
+    EXPECT(syncStore.coverCacheSizeMb() == 100);
+    EXPECT(syncStore.loadFromJsonString(syncStore.toJsonString()));
+    EXPECT(syncStore.coverCacheSizeMb() == 100);
+    syncStore.setCoverCacheSizeMb(37);
+    EXPECT(syncStore.coverCacheSizeMb() == 100);
+    http.statusCode = 404;
+    EXPECT(sync.removeDoing(55, "secret-token"));
     http.statusCode = 200;
 
     const auto indexed = kazumi::parseRuleIndexNames(

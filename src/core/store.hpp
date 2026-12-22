@@ -63,7 +63,11 @@ public:
     [[nodiscard]] std::vector<BangumiItem> favorites() const;
     // Bangumi collection bucket: 1 wish, 2 doing, 3 done, 4 on-hold, 5 dropped.
     [[nodiscard]] int favoriteStatus(int bgmId) const;
-    bool setFavoriteStatus(int bgmId, int status);
+    [[nodiscard]] long long favoriteUpdatedAt(int bgmId) const;
+    // Durable local tombstone: survives restarts so an unfollowed item is not
+    // resurrected by a stale cloud list. Cleared only by explicitly re-adding.
+    [[nodiscard]] long long favoriteRemovedAt(int bgmId) const;
+    bool setFavoriteStatus(int bgmId, int status, long long updatedAt = 0);
 
     void recordHistory(const HistoryEntry& entry);
     [[nodiscard]] std::vector<HistoryEntry> history() const;
@@ -85,6 +89,8 @@ public:
     void savePlayerPreferences(const PlayerPreferences& preferences);
     [[nodiscard]] SearchPreferences searchPreferences() const;
     void saveSearchPreferences(const SearchPreferences& preferences);
+    [[nodiscard]] int coverCacheSizeMb() const;
+    void setCoverCacheSizeMb(int megabytes);
 
     // Bangumi personal-access-token authorization (local only).
     [[nodiscard]] std::string bangumiAccessToken() const;
@@ -102,11 +108,14 @@ private:
     mutable std::mutex mu_;
     std::vector<BangumiItem> favorites_;
     std::map<int, int> favoriteStatus_;
+    std::map<int, long long> favoriteUpdatedAt_;
+    std::map<int, long long> favoriteRemovedAt_;
     std::vector<HistoryEntry> history_;
     std::map<int, std::string> preferredRules_;
     std::vector<std::string> searchHistory_;
     PlayerPreferences playerPrefs_;
     SearchPreferences searchPrefs_;
+    int coverCacheMb_ = 50;
     std::string bangumiToken_;
     std::string bangumiUsername_;
     int bangumiUserId_ = 0;

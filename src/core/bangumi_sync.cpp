@@ -67,10 +67,26 @@ BangumiCollectionPage BangumiSyncApi::parseDoingJson(const std::string& jsonText
                 id = row["id"].get<int>();
             if (row.contains("type") && row["type"].is_number_integer())
                 type = row["type"].get<int>();
+            long long updatedAt = 0;
+            auto readTime = [&row](const char* key) -> long long {
+                if (row.contains(key) && row[key].is_number_integer())
+                    return row[key].get<long long>();
+                return 0;
+            };
+            updatedAt = std::max(readTime("updatedAt"), readTime("updated_at"));
+            if (row.contains("interest") && row["interest"].is_object()) {
+                const auto& interest = row["interest"];
+                if (interest.contains("updatedAt") && interest["updatedAt"].is_number_integer())
+                    updatedAt = std::max(updatedAt, interest["updatedAt"].get<long long>());
+                if (interest.contains("updated_at") && interest["updated_at"].is_number_integer())
+                    updatedAt = std::max(updatedAt, interest["updated_at"].get<long long>());
+            }
             // All five Bangumi collection statuses count as a favorite here;
             // P1 rows omit type because the endpoint is already filtered.
-            if (id > 0 && (type == 0 || (type >= 1 && type <= 5)))
+            if (id > 0 && (type == 0 || (type >= 1 && type <= 5))) {
                 page.doingSubjectIds.push_back(id);
+                page.updatedAt.push_back(updatedAt);
+            }
         }
     } catch (...) {
         page.error = "无法解析 Bangumi 收藏响应";
@@ -92,6 +108,7 @@ BangumiCollectionPage BangumiSyncApi::fetchDoing(const std::string& username,
     // know the category, so query each 1..5 and page through every bucket.
     std::vector<int> all;
     std::vector<std::pair<int, int>> entries;
+    std::vector<long long> entryUpdatedAt;
     int grandTotal = 0;
     for (int status = 1; status <= 5; ++status) {
         int offset = 0;
@@ -116,14 +133,20 @@ BangumiCollectionPage BangumiSyncApi::fetchDoing(const std::string& username,
             BangumiCollectionPage part = parseDoingJson(resp.body);
             if (!part.ok()) return part;
             if (part.received <= 0) break;
-            for (int id : part.doingSubjectIds) {
+            for (size_t i = 0; i < part.doingSubjectIds.size(); ++i) {
+                const int id = part.doingSubjectIds[i];
+                const long long updatedAt =
+                    i < part.updatedAt.size() ? part.updatedAt[i] : 0;
                 auto it = std::find_if(entries.begin(), entries.end(),
                                        [id](const auto& e) { return e.first == id; });
                 if (it == entries.end()) {
-                            entries.emplace_back(id, p1TypeToLocal(status));
+                    entries.emplace_back(id, p1TypeToLocal(status));
+                    entryUpdatedAt.push_back(updatedAt);
                     all.push_back(id);
                 } else {
                     it->second = p1TypeToLocal(status);
+                    const auto index = static_cast<size_t>(it - entries.begin());
+                    if (index < entryUpdatedAt.size()) entryUpdatedAt[index] = updatedAt;
                 }
             }
             total = part.total;
@@ -136,6 +159,7 @@ BangumiCollectionPage BangumiSyncApi::fetchDoing(const std::string& username,
     }
     page.doingSubjectIds = std::move(all);
     page.entries = std::move(entries);
+    page.updatedAt = std::move(entryUpdatedAt);
     page.total = grandTotal;
     page.received = static_cast<int>(page.doingSubjectIds.size());
     return page;
@@ -181,7 +205,7 @@ bool BangumiSyncApi::removeDoing(int subjectId, const std::string& token, std::s
     req.headers = {{"Accept", "application/json"}, {"Authorization", "Bearer " + token},
                    {"User-Agent", "KazumiNX (https://switchbrew.org/wiki/Homebrew_Applications)"}};
     const HttpResponse resp = http_.send(req);
-    if (!resp.ok()) {
+    if (!resp.ok() && resp.statusCode != 404) {
         if (error) *error = headerError(resp, "移除云端追番");
         return false;
     }

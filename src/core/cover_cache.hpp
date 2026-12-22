@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -47,6 +48,70 @@ private:
     size_t capacity_;
     std::map<std::string, std::vector<uint8_t>> map_;
     std::vector<std::string> order_;
+};
+
+// Configurable byte-bounded FIFO cache used by ImageLoader. Capacity is a
+// strict upper bound including only cached encoded image bytes; 0 disables
+// caching. Resizing evicts oldest entries immediately.
+class ByteCoverCache {
+public:
+    explicit ByteCoverCache(size_t capacityBytes = 50ull * 1024ull * 1024ull)
+        : capacityBytes_(capacityBytes) {}
+
+    bool get(const std::string& url, std::vector<uint8_t>& out) const {
+        auto it = entries_.find(url);
+        if (it == entries_.end()) return false;
+        out = it->second;
+        return true;
+    }
+
+    void put(const std::string& url, const std::vector<uint8_t>& bytes) {
+        if (bytes.empty()) return;
+        auto old = entries_.find(url);
+        if (old != entries_.end()) {
+            usedBytes_ -= old->second.size();
+            entries_.erase(old);
+            for (auto it = order_.begin(); it != order_.end(); ++it) {
+                if (*it == url) { order_.erase(it); break; }
+            }
+        }
+        if (capacityBytes_ == 0 || bytes.size() > capacityBytes_) {
+            evictToFit(0);
+            return;
+        }
+        evictToFit(bytes.size());
+        entries_.emplace(url, bytes);
+        order_.push_back(url);
+        usedBytes_ += bytes.size();
+    }
+
+    void setCapacityBytes(size_t bytes) {
+        capacityBytes_ = bytes;
+        evictToFit(0);
+    }
+
+    [[nodiscard]] size_t size() const { return entries_.size(); }
+    [[nodiscard]] size_t capacityBytes() const { return capacityBytes_; }
+    [[nodiscard]] size_t usedBytes() const { return usedBytes_; }
+
+private:
+    void evictToFit(size_t incoming) {
+        while (!order_.empty() && (capacityBytes_ == 0 ||
+               incoming > capacityBytes_ || usedBytes_ > capacityBytes_ - incoming)) {
+            const std::string& oldest = order_.front();
+            auto it = entries_.find(oldest);
+            if (it != entries_.end()) {
+                usedBytes_ -= it->second.size();
+                entries_.erase(it);
+            }
+            order_.pop_front();
+        }
+    }
+
+    size_t capacityBytes_ = 0;
+    size_t usedBytes_ = 0;
+    std::map<std::string, std::vector<uint8_t>> entries_;
+    std::deque<std::string> order_;
 };
 
 }  // namespace kazumi

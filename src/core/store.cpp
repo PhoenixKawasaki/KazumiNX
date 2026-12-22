@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
@@ -162,11 +163,14 @@ void LocalStore::load() {
         auto root = json::parse(text);
         favorites_.clear();
         favoriteStatus_.clear();
+        favoriteUpdatedAt_.clear();
+        favoriteRemovedAt_.clear();
         history_.clear();
         preferredRules_.clear();
         searchHistory_.clear();
         playerPrefs_ = PlayerPreferences{};
         searchPrefs_ = SearchPreferences{};
+        coverCacheMb_ = 50;
         bangumiToken_.clear();
         bangumiUsername_.clear();
         bangumiUserId_ = 0;
@@ -183,6 +187,21 @@ void LocalStore::load() {
                     const int status = it.value().get<int>();
                     if (status >= 1 && status <= 5) favoriteStatus_[id] = status;
                 } catch (...) {}
+            }
+        }
+        if (root.contains("favoriteUpdatedAt") && root["favoriteUpdatedAt"].is_object()) {
+            for (auto it = root["favoriteUpdatedAt"].begin();
+                 it != root["favoriteUpdatedAt"].end(); ++it) {
+                try {
+                    favoriteUpdatedAt_[std::stoi(it.key())] = it.value().get<long long>();
+                } catch (...) {}
+            }
+        }
+        if (root.contains("favoriteRemovedAt") && root["favoriteRemovedAt"].is_object()) {
+            for (auto it = root["favoriteRemovedAt"].begin();
+                 it != root["favoriteRemovedAt"].end(); ++it) {
+                try { favoriteRemovedAt_[std::stoi(it.key())] = it.value().get<long long>(); }
+                catch (...) {}
             }
         }
         if (root.contains("history") && root["history"].is_array()) {
@@ -213,6 +232,11 @@ void LocalStore::load() {
             bangumiUsername_ = root["bangumiUsername"].get<std::string>();
         if (root.contains("bangumiUserId") && root["bangumiUserId"].is_number_integer())
             bangumiUserId_ = root["bangumiUserId"].get<int>();
+        if (root.contains("coverCacheMb") && root["coverCacheMb"].is_number_integer()) {
+            const int mb = root["coverCacheMb"].get<int>();
+            if (mb == 0 || mb == 20 || mb == 50 || mb == 100 || mb == 200)
+                coverCacheMb_ = mb;
+        }
     } catch (...) {
     }
 }
@@ -223,6 +247,10 @@ std::string LocalStore::toJsonString() const {
     for (const auto& it : favorites_) favs.push_back(itemToJson(it));
     json favStatus = json::object();
     for (const auto& [id, status] : favoriteStatus_) favStatus[std::to_string(id)] = status;
+    json favUpdated = json::object();
+    for (const auto& [id, ts] : favoriteUpdatedAt_) favUpdated[std::to_string(id)] = ts;
+    json favRemoved = json::object();
+    for (const auto& [id, ts] : favoriteRemovedAt_) favRemoved[std::to_string(id)] = ts;
     json hist = json::array();
     for (const auto& h : history_) {
         hist.push_back(json{
@@ -261,9 +289,12 @@ std::string LocalStore::toJsonString() const {
         {"weekday", searchPrefs_.weekday},
         {"weekday2", searchPrefs_.weekday2},
     };
-    return json{{"favorites", favs}, {"favoriteStatus", favStatus}, {"history", hist}, {"preferredRules", preferred},
+    return json{{"favorites", favs}, {"favoriteStatus", favStatus},
+                {"favoriteUpdatedAt", favUpdated}, {"favoriteRemovedAt", favRemoved},
+                {"history", hist}, {"preferredRules", preferred},
                 {"searchHistory", searches}, {"playerPrefs", prefs},
-                {"searchPrefs", searchPrefs}, {"bangumiToken", bangumiToken_},
+                {"searchPrefs", searchPrefs}, {"coverCacheMb", coverCacheMb_},
+                {"bangumiToken", bangumiToken_},
                 {"bangumiUsername", bangumiUsername_}, {"bangumiUserId", bangumiUserId_}}.dump(2);
 }
 
@@ -273,11 +304,14 @@ bool LocalStore::loadFromJsonString(const std::string& text) {
         auto root = json::parse(text);
         favorites_.clear();
         favoriteStatus_.clear();
+        favoriteUpdatedAt_.clear();
+        favoriteRemovedAt_.clear();
         history_.clear();
         preferredRules_.clear();
         searchHistory_.clear();
         playerPrefs_ = PlayerPreferences{};
         searchPrefs_ = SearchPreferences{};
+        coverCacheMb_ = 50;
         bangumiToken_.clear();
         bangumiUsername_.clear();
         bangumiUserId_ = 0;
@@ -294,6 +328,21 @@ bool LocalStore::loadFromJsonString(const std::string& text) {
                     const int status = it.value().get<int>();
                     if (status >= 1 && status <= 5) favoriteStatus_[id] = status;
                 } catch (...) {}
+            }
+        }
+        if (root.contains("favoriteUpdatedAt") && root["favoriteUpdatedAt"].is_object()) {
+            for (auto it = root["favoriteUpdatedAt"].begin();
+                 it != root["favoriteUpdatedAt"].end(); ++it) {
+                try {
+                    favoriteUpdatedAt_[std::stoi(it.key())] = it.value().get<long long>();
+                } catch (...) {}
+            }
+        }
+        if (root.contains("favoriteRemovedAt") && root["favoriteRemovedAt"].is_object()) {
+            for (auto it = root["favoriteRemovedAt"].begin();
+                 it != root["favoriteRemovedAt"].end(); ++it) {
+                try { favoriteRemovedAt_[std::stoi(it.key())] = it.value().get<long long>(); }
+                catch (...) {}
             }
         }
         if (root.contains("history") && root["history"].is_array()) {
@@ -324,6 +373,11 @@ bool LocalStore::loadFromJsonString(const std::string& text) {
             bangumiUsername_ = root["bangumiUsername"].get<std::string>();
         if (root.contains("bangumiUserId") && root["bangumiUserId"].is_number_integer())
             bangumiUserId_ = root["bangumiUserId"].get<int>();
+        if (root.contains("coverCacheMb") && root["coverCacheMb"].is_number_integer()) {
+            const int mb = root["coverCacheMb"].get<int>();
+            if (mb == 0 || mb == 20 || mb == 50 || mb == 100 || mb == 200)
+                coverCacheMb_ = mb;
+        }
         loaded_ = true;
         return true;
     } catch (...) {
@@ -355,10 +409,14 @@ bool LocalStore::toggleFavorite(const BangumiItem& item) {
         if (it != favorites_.end()) {
             favorites_.erase(it);
             favoriteStatus_.erase(item.id);
+            favoriteUpdatedAt_.erase(item.id);
+            favoriteRemovedAt_[item.id] = static_cast<long long>(std::time(nullptr));
             nowFav = false;
         } else {
             favorites_.insert(favorites_.begin(), item);
             favoriteStatus_[item.id] = 2;
+            favoriteUpdatedAt_[item.id] = static_cast<long long>(std::time(nullptr));
+            favoriteRemovedAt_.erase(item.id);
             nowFav = true;
         }
     }
@@ -377,7 +435,19 @@ int LocalStore::favoriteStatus(int bgmId) const {
     return it == favoriteStatus_.end() ? 2 : it->second;
 }
 
-bool LocalStore::setFavoriteStatus(int bgmId, int status) {
+long long LocalStore::favoriteUpdatedAt(int bgmId) const {
+    std::lock_guard<std::mutex> lk(mu_);
+    const auto it = favoriteUpdatedAt_.find(bgmId);
+    return it == favoriteUpdatedAt_.end() ? 0 : it->second;
+}
+
+long long LocalStore::favoriteRemovedAt(int bgmId) const {
+    std::lock_guard<std::mutex> lk(mu_);
+    const auto it = favoriteRemovedAt_.find(bgmId);
+    return it == favoriteRemovedAt_.end() ? 0 : it->second;
+}
+
+bool LocalStore::setFavoriteStatus(int bgmId, int status, long long updatedAt) {
     if (status < 1 || status > 5) return false;
     {
         std::lock_guard<std::mutex> lk(mu_);
@@ -385,6 +455,8 @@ bool LocalStore::setFavoriteStatus(int bgmId, int status) {
                          [bgmId](const BangumiItem& it) { return it.id == bgmId; }))
             return false;
         favoriteStatus_[bgmId] = status;
+        favoriteUpdatedAt_[bgmId] =
+            updatedAt > 0 ? updatedAt : static_cast<long long>(std::time(nullptr));
     }
     save();
     return true;
@@ -402,7 +474,11 @@ bool LocalStore::removeFavorite(int bgmId) {
                                         }),
                          favorites_.end());
         removed = favorites_.size() != oldSize;
-        if (removed) favoriteStatus_.erase(bgmId);
+        if (removed) {
+            favoriteStatus_.erase(bgmId);
+            favoriteUpdatedAt_.erase(bgmId);
+            favoriteRemovedAt_[bgmId] = static_cast<long long>(std::time(nullptr));
+        }
     }
     if (removed) save();
     return removed;
@@ -593,6 +669,21 @@ void LocalStore::saveSearchPreferences(const SearchPreferences& preferences) {
         if (searchPrefs_.rankMin < 0) searchPrefs_.rankMin = 0;
         searchPrefs_.weekday = std::clamp(searchPrefs_.weekday, 0, 7);
         searchPrefs_.weekday2 = std::clamp(searchPrefs_.weekday2, 0, 7);
+    }
+    save();
+}
+
+int LocalStore::coverCacheSizeMb() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return coverCacheMb_;
+}
+
+void LocalStore::setCoverCacheSizeMb(int megabytes) {
+    if (megabytes != 0 && megabytes != 20 && megabytes != 50 &&
+        megabytes != 100 && megabytes != 200) return;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        coverCacheMb_ = megabytes;
     }
     save();
 }

@@ -67,6 +67,8 @@ int main(int /*argc*/, char* /*argv*/[]) {
 
     curl_global_init(CURL_GLOBAL_DEFAULT);
     kazumi::LocalStore::instance().load();
+    kazumi::ImageLoader::instance().setCacheCapacityMb(
+        kazumi::LocalStore::instance().coverCacheSizeMb());
 
     if (!brls::Application::init()) {
         brls::Logger::error("Unable to init borealis application");

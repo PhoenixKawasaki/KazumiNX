@@ -13,6 +13,8 @@ struct BangumiCollectionPage {
     std::vector<int> doingSubjectIds;
     // (subject id, Bangumi collection type 1..5)
     std::vector<std::pair<int, int>> entries;
+    // Remote collection modification time (Unix seconds), aligned with entries.
+    std::vector<long long> updatedAt;
     int received = 0;
     int total = -1;
     std::string error;

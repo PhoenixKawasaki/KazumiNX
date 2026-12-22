@@ -40,6 +40,7 @@ public:
         load(static_cast<brls::Image*>(target), url, target->aliveToken());
     }
     void shutdown();
+    void setCacheCapacityMb(int megabytes);
 
 private:
     struct Task {
@@ -61,7 +62,7 @@ private:
     bool started_ = false;
     bool stopping_ = false;
 
-    CoverCache cache_;
+    ByteCoverCache cache_;
     std::atomic<int> preferredRoute_{0};
 };
 

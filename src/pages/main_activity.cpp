@@ -517,6 +517,11 @@ void MainActivity::onResume() {
             ? "favorites-category-" + std::to_string(favoritesSelectedCategory_)
             : std::string("favorites-category-history");
         rebuildForTheme(focusId);
+        // Return from detail is also the retry point for an offline/failed
+        // bucket change or unfollow, so pending local intent reaches the cloud
+        // without requiring an app restart.
+        if (!LocalStore::instance().bangumiAccessToken().empty())
+            syncBangumiFavoritesNow();
     });
 }
 
@@ -1092,16 +1097,45 @@ void MainActivity::syncBangumiFavoritesNow() {
         } else {
             int pulled = 0;
             int pushed = 0;
+            int removed = 0;
             int failed = 0;
             std::map<int, int> remoteStatus;
-            for (const auto& [id, status] : remote.entries) remoteStatus[id] = status;
+            std::map<int, long long> remoteUpdatedAt;
+            for (size_t i = 0; i < remote.entries.size(); ++i) {
+                remoteStatus[remote.entries[i].first] = remote.entries[i].second;
+                remoteUpdatedAt[remote.entries[i].first] =
+                    i < remote.updatedAt.size() ? remote.updatedAt[i] : 0;
+            }
             for (const auto& [id, status] : remoteStatus) {
-                // Existing local rows are user-editable. Never overwrite their
-                // chosen bucket from the cloud; mismatches are pushed below.
-                if (LocalStore::instance().isFavorite(id)) continue;
+                if (LocalStore::instance().isFavorite(id)) {
+                    const int localStatus = LocalStore::instance().favoriteStatus(id);
+                    const long long localTs = LocalStore::instance().favoriteUpdatedAt(id);
+                    const long long remoteTs = remoteUpdatedAt[id];
+                    // Both sides have a copy: newer timestamp wins. Legacy local
+                    // rows without a timestamp defer to a timestamped remote.
+                    if (localStatus != status && remoteTs > 0 &&
+                        (localTs == 0 || remoteTs > localTs)) {
+                        LocalStore::instance().setFavoriteStatus(id, status, remoteTs);
+                        ++pulled;
+                        brls::Logger::info(
+                            "Bangumi sync conflict subject={} remote wins remoteTs={} localTs={}",
+                            id, remoteTs, localTs);
+                    }
+                    continue;
+                }
+                if (LocalStore::instance().favoriteRemovedAt(id) > 0) {
+                    std::string error;
+                    if (api.removeDoing(id, token, &error)) ++removed;
+                    else {
+                        ++failed;
+                        brls::Logger::warning("Bangumi tombstone delete {} failed: {}", id,
+                                              error);
+                    }
+                    continue;
+                }
                 auto subject = api.fetchSubject(id, token);
                 if (subject.ok() && LocalStore::instance().toggleFavorite(subject.item)) {
-                    LocalStore::instance().setFavoriteStatus(id, status);
+                    LocalStore::instance().setFavoriteStatus(id, status, remoteUpdatedAt[id]);
                     ++pulled;
                 } else ++failed;
             }
@@ -1115,6 +1149,9 @@ void MainActivity::syncBangumiFavoritesNow() {
                                  localStatus)) {
                     ++pushed;
                     remoteStatus[item.id] = localStatus;
+                    // Mark the successful upload as the latest local version so
+                    // the next poll does not treat the old remote row as newer.
+                    LocalStore::instance().setFavoriteStatus(item.id, localStatus);
                 }
                 else {
                     ++failed;
@@ -1123,6 +1160,7 @@ void MainActivity::syncBangumiFavoritesNow() {
             }
             summary = "追番已同步：云端→本地 " + std::to_string(pulled) +
                       "，本地→云端 " + std::to_string(pushed) +
+                      (removed ? "，云端移除 " + std::to_string(removed) : "") +
                       (failed ? "，失败 " + std::to_string(failed) : "");
         }
         brls::sync([this, summary]() {
@@ -1311,6 +1349,32 @@ brls::View* MainActivity::buildProfileTab() {
     *accelTitleSlot = accelTitle;
     accelButton->setId("image-accel");
     root->addView(accelButton);
+
+    static const int kCoverCacheOptions[] = {0, 20, 50, 100, 200};
+    auto cacheLabelText = [](int mb) {
+        return mb == 0 ? std::string("封面缓存：关闭")
+                       : "封面缓存：" + std::to_string(mb) + " MB";
+    };
+    auto cacheTitleSlot = std::make_shared<brls::Label*>(nullptr);
+    brls::Label* cacheTitle = nullptr;
+    auto* cacheButton = makeRowButton(
+        cacheLabelText(LocalStore::instance().coverCacheSizeMb()),
+        "按 A 或轻触切换内存缓存上限：0 / 20 / 50 / 100 / 200 MB",
+        [cacheTitleSlot, cacheLabelText]() {
+            int current = LocalStore::instance().coverCacheSizeMb();
+            int index = 0;
+            for (int i = 0; i < static_cast<int>(sizeof(kCoverCacheOptions) /
+                                                   sizeof(kCoverCacheOptions[0])); ++i)
+                if (kCoverCacheOptions[i] == current) index = i;
+            const int next = kCoverCacheOptions[(index + 1) % 5];
+            LocalStore::instance().setCoverCacheSizeMb(next);
+            ImageLoader::instance().setCacheCapacityMb(next);
+            if (*cacheTitleSlot) (*cacheTitleSlot)->setText(cacheLabelText(next));
+            brls::Logger::info("Cover cache setting={}MB", next);
+        }, &cacheTitle, false);
+    *cacheTitleSlot = cacheTitle;
+    cacheButton->setId("cover-cache");
+    root->addView(cacheButton);
 
     // 播放与弹幕分组
     root->addView(makeSectionHeading(settingsSectionTitle(2)));

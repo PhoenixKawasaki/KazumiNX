@@ -27,6 +27,14 @@ ImageLoader& ImageLoader::instance() {
     return inst;
 }
 
+void ImageLoader::setCacheCapacityMb(int megabytes) {
+    if (megabytes < 0) megabytes = 0;
+    std::lock_guard<std::mutex> lk(mu_);
+    cache_.setCapacityBytes(static_cast<size_t>(megabytes) * 1024ull * 1024ull);
+    brls::Logger::info("Cover memory cache capacity={}MB entries={} used={}B", megabytes,
+                       cache_.size(), cache_.usedBytes());
+}
+
 void ImageLoader::shutdown() {
     {
         std::lock_guard<std::mutex> lk(mu_);
