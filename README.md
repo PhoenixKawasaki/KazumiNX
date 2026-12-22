@@ -1,0 +1,2 @@
+# KazumiNX
+Kazumi on Switch
