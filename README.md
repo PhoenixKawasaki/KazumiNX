@@ -1,2 +1,2 @@
-# KazumiNX
-Kazumi on Switch
+# Kazumeko
+Kazumi on Switch with Animeko features
