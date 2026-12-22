@@ -149,15 +149,17 @@ bool BangumiSyncApi::addDoing(int subjectId, const std::string& token, std::stri
         return false;
     }
     HttpRequest req;
-    req.method = "PUT";
-    req.url = "https://next.bgm.tv/p1/collections/subjects/" + std::to_string(subjectId);
+    // Reference client BangumiNet writes edits through the official V0 upsert
+    // endpoint (POST /v0/users/-/collections/{id}). The P1 PUT route is for
+    // page-internal use and was not persisted for this personal-token flow.
+    req.method = "POST";
+    req.url = "https://api.bgm.tv/v0/users/-/collections/" + std::to_string(subjectId);
     req.timeoutSec = 15;
     req.headers = {{"Accept", "application/json"}, {"Content-Type", "application/json"},
-                   {"Referer", "https://bgm.tv/"},
-                   {"Cookie", "chiiNextSessionID=" + token},
                    {"Authorization", "Bearer " + token},
                    {"User-Agent", "KazumiNX (https://switchbrew.org/wiki/Homebrew_Applications)"}};
-    req.body = std::string("{\"type\":") + std::to_string(localTypeToP1(type)) + "}";
+    req.body = std::string("{\"type\":") + std::to_string(localTypeToP1(type)) +
+               ",\"private\":false,\"tags\":[]}";
     const HttpResponse resp = http_.send(req);
     if (!resp.ok()) {
         if (error) *error = headerError(resp, "上传追番");

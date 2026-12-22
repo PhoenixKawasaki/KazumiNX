@@ -1096,10 +1096,9 @@ void MainActivity::syncBangumiFavoritesNow() {
             std::map<int, int> remoteStatus;
             for (const auto& [id, status] : remote.entries) remoteStatus[id] = status;
             for (const auto& [id, status] : remoteStatus) {
-                if (LocalStore::instance().isFavorite(id)) {
-                    LocalStore::instance().setFavoriteStatus(id, status);
-                    continue;
-                }
+                // Existing local rows are user-editable. Never overwrite their
+                // chosen bucket from the cloud; mismatches are pushed below.
+                if (LocalStore::instance().isFavorite(id)) continue;
                 auto subject = api.fetchSubject(id, token);
                 if (subject.ok() && LocalStore::instance().toggleFavorite(subject.item)) {
                     LocalStore::instance().setFavoriteStatus(id, status);
@@ -1108,10 +1107,15 @@ void MainActivity::syncBangumiFavoritesNow() {
             }
             const auto local = LocalStore::instance().favorites();
             for (const auto& item : local) {
-                if (remoteStatus.count(item.id)) continue;
+                const int localStatus = LocalStore::instance().favoriteStatus(item.id);
+                auto remoteIt = remoteStatus.find(item.id);
+                if (remoteIt != remoteStatus.end() && remoteIt->second == localStatus) continue;
                 std::string error;
                 if (api.addDoing(item.id, token, &error,
-                                 LocalStore::instance().favoriteStatus(item.id))) ++pushed;
+                                 localStatus)) {
+                    ++pushed;
+                    remoteStatus[item.id] = localStatus;
+                }
                 else {
                     ++failed;
                     brls::Logger::warning("Bangumi push favorite {} failed: {}", item.id, error);

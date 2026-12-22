@@ -1883,9 +1883,9 @@ void testBangumiAuthAndRuleImport() {
     EXPECT(http.lastUrl.find("https://next.bgm.tv/p1/collections/subjects?limit=50&offset=0&subjectType=2&type=") == 0);
     http.responseBody = "{}";
     EXPECT(sync.addDoing(55, "secret-token"));
-    EXPECT(http.lastMethod == "PUT" &&
-           http.lastUrl == "https://next.bgm.tv/p1/collections/subjects/55");
-    EXPECT(http.lastBody == R"({"type":3})");
+    EXPECT(http.lastMethod == "POST" &&
+           http.lastUrl == "https://api.bgm.tv/v0/users/-/collections/55");
+    EXPECT(http.lastBody == R"({"type":3,"private":false,"tags":[]})");
     EXPECT(sync.p1TypeToLocal(1) == 1 && sync.p1TypeToLocal(2) == 3 &&
            sync.p1TypeToLocal(3) == 2 && sync.p1TypeToLocal(4) == 4 &&
            sync.p1TypeToLocal(5) == 5);
@@ -1893,7 +1893,7 @@ void testBangumiAuthAndRuleImport() {
            sync.localTypeToP1(3) == 2 && sync.localTypeToP1(4) == 4 &&
            sync.localTypeToP1(5) == 5);
     EXPECT(sync.addDoing(56, "secret-token", nullptr, 3));
-    EXPECT(http.lastBody == R"({"type":2})");
+    EXPECT(http.lastBody == R"({"type":2,"private":false,"tags":[]})");
     EXPECT(sync.removeDoing(55, "secret-token"));
     EXPECT(http.lastMethod == "DELETE" && http.lastUrl.ends_with("/v0/users/-/collections/55"));
     bool syncHasBearer = false;
