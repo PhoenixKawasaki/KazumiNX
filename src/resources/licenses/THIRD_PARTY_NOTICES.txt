@@ -1,0 +1,43 @@
+KazumiNX third-party component notices
+=====================================
+
+This page supplements the full license texts bundled next to this notice.
+Names and license identifiers of runtime components used by KazumiNX:
+
+Project references / fonts / UI framework
+- Kazumi (Predidit/Kazumi): GNU GPL v3.0. Full text: Kazumi-GPL-3.0.txt.
+- Animeko (open-ani/ani): GNU AGPL v3.0. Full text: Animeko-AGPL-3.0.txt.
+- wiliwili (xfangfang/wiliwili): GNU GPL v3.0. Full text: wiliwili-GPL-3.0.txt.
+- Borealis: Apache License 2.0 and NOTICE. Full texts: Borealis-Apache-2.0.txt, Borealis-NOTICE.txt.
+- OpenCC: Apache License 2.0. Full text: OpenCC-Apache-2.0.txt.
+- Material Icons: Apache License 2.0. Full text: MaterialIcons-Apache-2.0.txt.
+- Noto Emoji Bold: SIL Open Font License 1.1. Full text: NotoEmoji-OFL.txt.
+- Source Han Sans / Noto CJK font supplied via wiliwili: SIL Open Font License 1.1. Full text: SourceHanSans-OFL.txt.
+- NanoVG: zlib license. Full text: NanoVG-zlib.txt.
+- {fmt}: MIT license. Full text: fmt-MIT.txt.
+- libromfs: MIT license. Full text: libromfs-MIT.txt.
+- tweeny: MIT license. Full text: tweeny-MIT.txt.
+- Yoga: MIT license. Full text: Yoga-MIT.txt.
+- switch-libpulsar: MIT license. Full text: SwitchPulsar-LICENSE.md.
+
+Runtime media / network / crypto libraries linked by the homebrew build
+- mpv / libmpv: GPL-2.0-or-later; playback is performed by mpv.
+- FFmpeg libraries (libavcodec, libavformat, libavfilter, libavutil, swscale, swresample): LGPL-2.1-or-later (or GPL where the distribution enables GPL components).
+- libplacebo: LGPL-2.1-or-later.
+- libass: ISC.
+- HarfBuzz: MIT.
+- FriBidi: LGPL-2.1-or-later.
+- FreeType: FreeType License (FTL) or GPL-2.0-only.
+- dav1d: BSD-2-Clause.
+- libpng: libpng-2.0.
+- bzip2: bzip2-1.0.6.
+- zlib: zlib license.
+- mbed TLS: Apache License 2.0.
+- Lua 5.1: MIT.
+- libcurl: curl license.
+- BoringSSL: ISC-style OpenSSL license.
+- deko3d / libnx / devkitPro libraries: their respective open-source licenses distributed with devkitPro.
+
+The full texts above are shipped verbatim from the corresponding source trees.
+For runtime libraries supplied as prebuilt packages by devkitPro, see their
+package license files in $DEVKITPRO and the upstream projects' distributions.

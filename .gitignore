@@ -1,0 +1,23 @@
+# Build outputs & logs
+build*/
+cmake-build-*/
+dist/
+*.nro
+*.nsp
+*.elf
+*.nacp
+*.map
+*.pkg.tar.*
+compile_commands.json
+.cache/
+
+# Local keys, firmware, emulators & upstream reference repos
+build-keys/
+*Firmware*.zip
+Eden/
+Ryujinx/
+reference/
+
+# OS files
+.DS_Store
+Thumbs.db
