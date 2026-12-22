@@ -36,14 +36,12 @@ New-Item -ItemType Directory -Force -Path $stage, (Join-Path $stage 'third_party
 foreach ($name in 'CMakeLists.txt', 'README.md', '.gitignore', 'src', 'tests', 'scripts') {
     Copy-Item -LiteralPath (Join-Path $root $name) -Destination $stage -Recurse -Force
 }
-# Preserve edits made directly on the GitHub README.
-try {
-    $rr = Invoke-RestMethod "$api/contents/README.md?ref=main" -Headers $headers -TimeoutSec 30
-    if ($rr.content) {
-        $remoteReadme = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($rr.content -replace '\s', '')))
-        [IO.File]::WriteAllText((Join-Path $stage 'README.md'), $remoteReadme, [Text.UTF8Encoding]::new($false))
-    }
-} catch { Write-Warning 'Could not read remote README; using local README in source archive.' }
+# Local README.md is the canonical English README for every upload. Never
+# replace it with a localized README from another branch or remote edit.
+$readmeText = Get-Content (Join-Path $root 'README.md') -Raw -Encoding UTF8
+if ($readmeText -match '[\u4e00-\u9fff]') {
+    throw 'README.md must contain no Chinese text; keep the upload README in English.'
+}
 # Keep the original repository license even if this checkout predates it.
 try {
     $lic = Invoke-RestMethod "$api/contents/LICENSE?ref=main" -Headers $headers -TimeoutSec 30
