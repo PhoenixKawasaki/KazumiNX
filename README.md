@@ -1,71 +1,42 @@
 # KazumiNX
 
-KazumiNX is a Nintendo Switch homebrew anime browser and video player inspired by Kazumi, bringing several Animeko-style library and interaction features to a controller-and-touch friendly interface.
+Kazumi 内容结构参考 + Windows Metro 直角磁贴风格的 Nintendo Switch 自制播放器/番剧客户端。
 
-## Features
+- 当前版本：**0.14.3**（0.x.x 规则见 `docs/versioning.md`）
+- 作者：**Kazumi contributors / Animeko contributors / PhoenixKawasaki**（Sphaira/hbmenu NACP 可见）
+- 当前正式包：`build-switch/KazumiNX.nro`
+- 源项目：Kazumi — https://github.com/Predidit/Kazumi
+- 参考项目：Animeko — https://github.com/open-ani/ani；wiliwili — https://github.com/xfangfang/wiliwili
 
-- Browse trending anime, seasonal schedules and search results from Bangumi.
-- Five follow categories: Wish, Watching, Completed, On Hold and Dropped, plus a dedicated History view.
-- Change a title's category from its detail page and sync the result with your Bangumi account.
-- Bangumi personal access token authorization; account data stays on your console.
-- Touch-friendly player controls: brightness and volume edge swipes, scrub preview, long-press 2x playback, touch exit and a compact OSD with buffering speed and progress feedback.
-- Remote video-source rule management: online KazumiRules updates, SD-card import and direct URL import.
-- Configurable in-memory cover cache: Off, 20, 50, 100 or 200 MB.
-- Bundled license texts and third-party notices available from the About page.
-
-## Download
-
-Download the latest NRO and the corresponding complete source archive from [GitHub Releases](https://github.com/PhoenixKawasaki/KazumiNX/releases/latest).
-
-## Usage
-
-1. Copy `KazumiNX.nro` to the `switch` directory on your Switch SD card.
-2. Launch it from hbmenu or Sphaira.
-3. Optional: open the **My** tab and authorize a Bangumi account with a personal access token from <https://next.bgm.tv/demo/access-token>. The token is stored locally on the console.
-4. Optional: manage video-source rules from **My > Video Rule Management**.
-
-Network availability depends on your region and provider. ECH is the default loading route on networks where direct connections are blocked; direct and mirror routes remain selectable.
-
-## Build
-
-Builds are performed with devkitPro/devkitA64 and the project toolchain. See the scripts under `scripts/` for the expected environment.
+## 构建与验证
 
 ```bash
-bash scripts/build_host.sh              # host unit tests
-bash scripts/build_switch.sh            # release NRO
-bash scripts/build_switch.sh --fixtures # offline UI fixture NRO
-bash scripts/build_switch.sh --replay   # real-network replay NRO
+bash scripts/build_host.sh                 # 主机单测
+bash scripts/build_switch.sh --fixtures    # 离线回放包
+bash scripts/build_switch.sh --replay      # 真实网络回放包
+bash scripts/build_switch.sh               # 正式发布包
 ```
 
-The release NRO is written to `build-switch/KazumiNX.nro`.
-
-### Publishing a release asset update
-
-With GitHub credentials available to Git Credential Manager:
+Eden fixtures 回归（PowerShell 7）：
 
 ```powershell
-pwsh scripts/publish_github_release.ps1 -Version 0.14.3
+pwsh scripts/test_eden.ps1 -Package build-switch/KazumiNX-fixtures.nro -Feature 21 -Runs 1 -Covers
 ```
 
-The script rebuilds the clean source archive and replaces the existing release assets in place. It does not bump the version or create a new tag. The repository README is maintained in English.
+## MTP部署
 
-## Project layout
+在Switch hbmenu打开MTP并连接USB后，用Windows PowerShell 5.1或PowerShell 7：
 
-- `src/` — application source code (C++/Borealis)
-- `third_party/borealis/` — adapted Borealis UI framework
-- `tests/` — host tests and UI replay scenarios
-- `scripts/` — build, test, deployment and release-publishing scripts
-- `docs/` — version and design notes
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_mtp.ps1
+```
 
-## Credits
+脚本按版本上传到新的 `KazumiNX-<version>.nro`，不删除/覆盖旧文件，因此无需人工按Enter。旧版本可保留并在Sphaira中选择带目标版本的新条目，或手动清理。
 
-- Source project: Kazumi — <https://github.com/Predidit/Kazumi>
-- Reference project: Animeko — <https://github.com/open-ani/ani>
-- Reference project: wiliwili — <https://github.com/xfangfang/wiliwili>
-- KazumiNX contributors / Animeko contributors / PhoenixKawasaki
+## 目录
 
-Third-party components retain their own licenses; full texts are included with the application and source distribution.
-
-## License
-
-GPL-3.0. See [LICENSE](LICENSE).
+- `src/` — 应用源码（Borealis/C++）
+- `third_party/borealis/` — 本地裁剪的 UI 框架
+- `scripts/` — 构建/测试/MTP部署
+- `docs/` — 版本、设计、验收与修复记录
+- `build-switch/` — 最终 NRO 与 NACP

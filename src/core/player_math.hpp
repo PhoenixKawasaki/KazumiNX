@@ -24,6 +24,34 @@ constexpr double progressThumbLeft(double position, double duration, double trac
     return playbackFraction(position, duration) * trackWidth - thumbWidth * 0.5;
 }
 
+// wiliwili-style graded seek amount. Units are timeline seconds of the
+// accumulated drag offset; the first tier is the shoulder's fixed 5s step.
+constexpr double gradedSeekRange(double offsetSeconds) {
+    const double offset = offsetSeconds < 0.0 ? -offsetSeconds : offsetSeconds;
+    if (offset <= 30.0) return 5.0;
+    if (offset <= 60.0) return 15.0;
+    if (offset <= 300.0) return 30.0;
+    if (offset <= 1200.0) return 60.0;
+    return offset / 20.0;
+}
+
+constexpr double clampSeekPreview(double position, double duration) {
+    if (position < 0.0) return 0.0;
+    if (duration > 0.0 && position > duration) return duration;
+    return position;
+}
+
+// Advance a scrubbed preview without touching mpv. `dt` is real seconds so
+// the drag speed is independent of the display frame rate.
+constexpr double advanceSeekDrag(double preview, double anchor, int direction,
+                                 double dt, double duration) {
+    if (direction == 0 || !(dt > 0.0)) return preview;
+    if (dt > 0.25) dt = 0.25;
+    const double offset = preview - anchor;
+    const double step = gradedSeekRange(offset) * 8.0 * dt;
+    return clampSeekPreview(preview + (direction < 0 ? -step : step), duration);
+}
+
 constexpr double danmakuOpacityForIndex(int index) {
     const int step = index % 3;
     return step == 0 ? 1.0 : (step == 1 ? 0.7 : 0.4);

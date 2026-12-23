@@ -49,6 +49,9 @@ private:
     void showGestureNotice(const std::string& title, const std::string& detail, double ms = 1500.0);
     void handleSeekInput(double seconds);
     void pollHeldSeekRelease(double now);
+    void beginDpadSeek(int direction);
+    void tickDpadSeekDrag();
+    void finishDpadSeek(bool commit);
     void updateProgressVisual(double position, double duration);
     static double nowMs();
 
@@ -115,6 +118,15 @@ private:
     double heldSeekStartMs_ = 0.0;
     double heldSeekLastInputMs_ = 0.0;
     double heldSeekLastStepMs_ = 0.0;
+    double heldSeekAnchorSec_ = 0.0;
+    int dpadSeekDirection_ = 0;
+    bool dpadSeekDragging_ = false;
+    bool dpadSeekBlocked_ = false;
+    double dpadSeekStartMs_ = 0.0;
+    double dpadSeekLastInputMs_ = 0.0;
+    double dpadSeekLastTickMs_ = 0.0;
+    double dpadSeekAnchorSec_ = 0.0;
+    brls::RepeatingTimer seekDragTimer_;
     bool bufferingOsdActive_ = false;
     bool playbackStarted_ = false;
     double lastBufferingLogMs_ = 0.0;

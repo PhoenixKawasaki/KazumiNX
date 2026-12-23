@@ -1843,6 +1843,17 @@ static void testUiLayout() {
     EXPECT(kazumi::progressThumbLeft(0.0, 100.0, 1000.0, 36.0) == -18.0);
     EXPECT(kazumi::progressThumbLeft(25.0, 100.0, 1000.0, 36.0) == 232.0);
     EXPECT(kazumi::progressThumbLeft(100.0, 100.0, 1000.0, 36.0) == 982.0);
+    EXPECT(kazumi::gradedSeekRange(0.0) == 5.0);
+    EXPECT(kazumi::gradedSeekRange(30.0) == 5.0);
+    EXPECT(kazumi::gradedSeekRange(31.0) == 15.0);
+    EXPECT(kazumi::gradedSeekRange(300.0) == 30.0);
+    EXPECT(kazumi::gradedSeekRange(1200.0) == 60.0);
+    EXPECT(kazumi::gradedSeekRange(2000.0) == 100.0);
+    EXPECT(std::fabs(kazumi::advanceSeekDrag(100.0, 100.0, 1, 1.0 / 60.0, 1000.0) -
+                     100.6666667) < 0.001);
+    EXPECT(kazumi::advanceSeekDrag(100.0, 100.0, 0, 1.0 / 60.0, 1000.0) == 100.0);
+    EXPECT(kazumi::advanceSeekDrag(5.0, 5.0, -1, 0.25, 1000.0) == 0.0);
+    EXPECT(kazumi::advanceSeekDrag(995.0, 995.0, 1, 0.25, 1000.0) == 1000.0);
     EXPECT(kazumi::danmakuFontScaleForIndex(0) == 1.0);
     EXPECT(kazumi::danmakuFontScaleForIndex(1) == 1.25);
     EXPECT(kazumi::danmakuFontScaleForIndex(2) == 0.8);

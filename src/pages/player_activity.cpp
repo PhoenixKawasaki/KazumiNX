@@ -46,7 +46,7 @@ void reportUserActiveForVideo() {
 }
 
 constexpr const char* kPlayerHint =
-    "A 暂停 · X 弹幕 · Y OSD · ←/→ ±5s · ZL/ZR ±10s · L3 透明度 · R3 静音 · + 弹幕速度 · − 弹幕字号 · ↑/↓ 音量 · B 返回";
+    "A 暂停 · X 弹幕 · Y OSD · L/R 点按±5s/长按拖动 · ←/→ 长按拖动 · L3 透明度 · R3 静音 · + 弹幕速度 · − 弹幕字号 · ↑/↓ 音量 · B 返回";
 constexpr float kDanmakuOsdBottomInset = 142.0f;
 constexpr float kDanmakuOsdTopInset = 92.0f;
 constexpr float kProgressHandleSize = 36.0f;
@@ -161,6 +161,7 @@ PlayerActivity::~PlayerActivity() {
     *alive_ = false;
     saveProgress();
     osdTimer_.stop();
+    seekDragTimer_.stop();
     MpvCore::instance().setFrameCallback(nullptr);
     MpvCore::instance().stop();
     brls::Logger::info("Player closed");
@@ -451,9 +452,9 @@ void PlayerActivity::seekAbsoluteWithOsd(double targetSec) {
 void PlayerActivity::handleSeekInput(double seconds) {
     const double now = nowMs();
     const int direction = seconds >= 0.0 ? 1 : -1;
-    // A fresh press: perform the normal discrete ±5/±10 step immediately.
-    // Trigger buttons only start repeating after ~250 ms; keep that first
-    // repeat inside the same hold. Anything >300 ms is a fresh press.
+    if (dpadSeekDirection_ != 0) return;
+    if (heldSeekScrubActive_ && heldSeekDirection_ != direction) return;
+    // L/R fresh press: fixed ±5 seconds and immediate commit.
     if (heldSeekDirection_ != direction || now - heldSeekLastInputMs_ > 300.0) {
         heldSeekDirection_ = direction;
         heldSeekScrubActive_ = false;
@@ -461,12 +462,15 @@ void PlayerActivity::handleSeekInput(double seconds) {
         heldSeekLastInputMs_ = now;
         heldSeekLastStepMs_ = now;
         seekRelativeWithOsd(seconds);
+        heldSeekAnchorSec_ = scrubPreviewSec_;
         return;
     }
-    // Controller/keyboard auto-repeat keeps calling this action while held.
+    // Controller auto-repeat (first repeat ~250ms, then every100ms) extends a
+    // normal tap into the wiliwili-style accelerated drag after the hold
+    // threshold. Nothing is sent to mpv until release.
     heldSeekLastInputMs_ = now;
     const double heldForMs = now - heldSeekStartMs_;
-    if (heldForMs < 420.0) return;
+    if (heldForMs < 180.0) return;
     const auto st = MpvCore::instance().stats();
     const double duration = st.duration > 0.0 ? st.duration : lastDurationSec_;
     if (!(duration > 0.0)) return;
@@ -477,26 +481,25 @@ void PlayerActivity::handleSeekInput(double seconds) {
         heldSeekLastStepMs_ = now;
         brls::Logger::info("Player OSD held seek begin direction={} base={:.1f}",
                            direction > 0 ? "forward" : "back", scrubPreviewSec_);
+        return;
     }
     double dt = (now - heldSeekLastStepMs_) / 1000.0;
     heldSeekLastStepMs_ = now;
     if (dt < 0.0) dt = 0.0;
-    if (dt > 0.35) dt = 0.35;
-    // Start at 18 seconds of timeline per real second and accelerate toward
-    // ~120 timeline-seconds/sec after roughly two seconds of holding.
-    const double ramp = std::max(0.0, std::min(1.0, (heldForMs - 420.0) / 2000.0));
-    const double speed = 18.0 + 102.0 * ramp;
-    double target = scrubPreviewSec_ + static_cast<double>(direction) * speed * dt;
-    if (target < 0.0) target = 0.0;
-    if (target > duration) target = duration;
-    scrubPreviewSec_ = target;
+    scrubPreviewSec_ = advanceSeekDrag(scrubPreviewSec_, heldSeekAnchorSec_, direction,
+                                       dt, duration);
     scrubHoldUntilMs_ = 0.0;
     touchOsd();
     updateOsd();
 }
 
 void PlayerActivity::pollHeldSeekRelease(double now) {
-    if (heldSeekDirection_ == 0 || now - heldSeekLastInputMs_ <= 240.0) return;
+    (void)now;
+    if (heldSeekDirection_ == 0) return;
+    const auto& buttons = brls::Application::getControllerState().buttons;
+    const bool stillHeld = heldSeekDirection_ < 0 ? buttons[brls::BUTTON_LB]
+                                                  : buttons[brls::BUTTON_RB];
+    if (stillHeld) return;
     const bool wasDragging = heldSeekScrubActive_;
     heldSeekDirection_ = 0;
     heldSeekScrubActive_ = false;
@@ -505,6 +508,108 @@ void PlayerActivity::pollHeldSeekRelease(double now) {
         scrubbing_ = false;
         brls::Logger::info("Player OSD held seek release target={:.1f}", target);
         seekAbsoluteWithOsd(target);
+    }
+}
+
+void PlayerActivity::beginDpadSeek(int direction) {
+    if (direction == 0) return;
+    const auto& buttons = brls::Application::getControllerState().buttons;
+    const bool both = buttons[brls::BUTTON_NAV_LEFT] && buttons[brls::BUTTON_NAV_RIGHT];
+    if (dpadSeekBlocked_) {
+        if (!buttons[brls::BUTTON_NAV_LEFT] && !buttons[brls::BUTTON_NAV_RIGHT])
+            dpadSeekBlocked_ = false;
+        else
+            return;
+    }
+    if (both) {
+        finishDpadSeek(false);
+        dpadSeekBlocked_ = true;
+        return;
+    }
+    const double now = nowMs();
+    if (dpadSeekDirection_ == 0) {
+        if (heldSeekScrubActive_ || scrubbing_) return;
+        const auto st = MpvCore::instance().stats();
+        dpadSeekDirection_ = direction;
+        dpadSeekDragging_ = false;
+        dpadSeekStartMs_ = now;
+        dpadSeekLastTickMs_ = now;
+        dpadSeekAnchorSec_ = st.timePos > 0.0 ? st.timePos : lastPositionSec_;
+        scrubPreviewSec_ = dpadSeekAnchorSec_;
+        scrubHoldUntilMs_ = 0.0;
+        touchOsd();
+        if (hintLabel_) hintLabel_->setText("←/→ 按住拖动进度 · 松开确认");
+    }
+    if (dpadSeekDirection_ == direction) dpadSeekLastInputMs_ = now;
+    if (!seekDragTimer_.isRunning()) seekDragTimer_.start(16);
+}
+
+void PlayerActivity::tickDpadSeekDrag() {
+    if (dpadSeekDirection_ == 0) {
+        seekDragTimer_.stop();
+        return;
+    }
+    const double now = nowMs();
+    const auto& buttons = brls::Application::getControllerState().buttons;
+    if (buttons[brls::BUTTON_NAV_LEFT] && buttons[brls::BUTTON_NAV_RIGHT]) {
+        finishDpadSeek(false);
+        dpadSeekBlocked_ = true;
+        return;
+    }
+    // Read the live pad state rather than waiting for key-repeat silence:
+    // a short tap must cancel before the 180ms drag threshold is reached.
+    const bool directionHeld = dpadSeekDirection_ < 0
+        ? buttons[brls::BUTTON_NAV_LEFT] : buttons[brls::BUTTON_NAV_RIGHT];
+    if (!directionHeld) {
+        finishDpadSeek(true);
+        return;
+    }
+    if (!dpadSeekDragging_) {
+        if (now - dpadSeekStartMs_ < 180.0) return;
+        const auto st = MpvCore::instance().stats();
+        const double duration = st.duration > 0.0 ? st.duration : lastDurationSec_;
+        if (!(duration > 0.0)) return;
+        dpadSeekDragging_ = true;
+        dpadSeekLastTickMs_ = now;
+        scrubbing_ = true;
+        seekNoticeUntilMs_ = 0.0;
+        brls::Logger::info("Player D-pad drag begin direction={} base={:.1f}",
+                           dpadSeekDirection_, dpadSeekAnchorSec_);
+        return;
+    }
+    const auto st = MpvCore::instance().stats();
+    const double duration = st.duration > 0.0 ? st.duration : lastDurationSec_;
+    if (!(duration > 0.0)) return;
+    double dt = (now - dpadSeekLastTickMs_) / 1000.0;
+    dpadSeekLastTickMs_ = now;
+    if (dt < 0.0) dt = 0.0;
+    scrubPreviewSec_ = advanceSeekDrag(scrubPreviewSec_, dpadSeekAnchorSec_,
+                                       dpadSeekDirection_, dt, duration);
+    scrubHoldUntilMs_ = 0.0;
+    touchOsd();
+    updateOsd();
+}
+
+void PlayerActivity::finishDpadSeek(bool commit) {
+    seekDragTimer_.stop();
+    const bool wasDragging = dpadSeekDragging_;
+    dpadSeekDirection_ = 0;
+    dpadSeekDragging_ = false;
+    if (hintLabel_) hintLabel_->setText(kPlayerHint);
+    if (!wasDragging) {
+        if (commit) updateOsd();
+        return;
+    }
+    const double target = scrubPreviewSec_;
+    scrubbing_ = false;
+    if (commit) {
+        brls::Logger::info("Player D-pad drag release target={:.1f} mode=absolute", target);
+        seekAbsoluteWithOsd(target);
+    } else {
+        scrubHoldUntilMs_ = 0.0;
+        seekNoticeUntilMs_ = 0.0;
+        touchOsd();
+        updateOsd();
     }
 }
 
@@ -633,25 +738,25 @@ void PlayerActivity::onContentAvailable() {
         updateOsd();
         return true;
     });
-    // L/R shoulders are intentionally inert in the player; the new primary
-    // seek controls are the ZL/ZR triggers below. Consume them so the tab
-    // frame underneath cannot react while playing.
-    root->registerAction("禁用 L", brls::BUTTON_LB, [](brls::View*) { return true; });
-    root->registerAction("禁用 R", brls::BUTTON_RB, [](brls::View*) { return true; });
-    root->registerAction("后退10秒 (ZL)", brls::BUTTON_LT, [this](brls::View*) {
-        handleSeekInput(-10.0);
-        return true;
-    }, false, true);
-    root->registerAction("前进10秒 (ZR)", brls::BUTTON_RT, [this](brls::View*) {
-        handleSeekInput(10.0);
-        return true;
-    }, false, true);
-    root->registerAction("-5s", brls::BUTTON_NAV_LEFT, [this](brls::View*) {
+    // L/R: tap ±5s, hold for graded wiliwili-style drag; release commits.
+    root->registerAction("后退5秒 (L)", brls::BUTTON_LB, [this](brls::View*) {
         handleSeekInput(-5.0);
         return true;
     }, false, true);
-    root->registerAction("+5s", brls::BUTTON_NAV_RIGHT, [this](brls::View*) {
+    root->registerAction("前进5秒 (R)", brls::BUTTON_RB, [this](brls::View*) {
         handleSeekInput(5.0);
+        return true;
+    }, false, true);
+    // ZL/ZR are deliberately consumed with no seeking action.
+    root->registerAction("禁用 ZL", brls::BUTTON_LT, [](brls::View*) { return true; });
+    root->registerAction("禁用 ZR", brls::BUTTON_RT, [](brls::View*) { return true; });
+    // Left/right D-pad: press-and-hold drag; a short tap does not seek.
+    root->registerAction("长按拖动快退", brls::BUTTON_NAV_LEFT, [this](brls::View*) {
+        beginDpadSeek(-1);
+        return true;
+    }, false, true);
+    root->registerAction("长按拖动快进", brls::BUTTON_NAV_RIGHT, [this](brls::View*) {
+        beginDpadSeek(1);
         return true;
     }, false, true);
     root->registerAction("Volume +", brls::BUTTON_NAV_UP, [this](brls::View*) {
@@ -756,6 +861,7 @@ void PlayerActivity::onContentAvailable() {
             // sends one absolute seek when the finger lifts.
             brls::Box* hitTarget = barHitBox_ ? barHitBox_ : barBg_;
             if (state.state == brls::GestureState::UNSURE) {
+                if (dpadSeekDirection_ != 0) finishDpadSeek(false);
                 // PanGestureRecognizer rewrites startPosition once movement
                 // crosses its threshold. Remember the original finger-down
                 // location instead, or a quick long drag leaves the bar and
@@ -927,10 +1033,11 @@ void PlayerActivity::onContentAvailable() {
     }
     loadDanmakuAsync();
 
+    seekDragTimer_.setCallback([this]() { tickDpadSeekDrag(); });
     touchOsd();  // 播放开始时先显示 OSD 5 秒，再进入自动隐藏
     osdTimer_.setCallback([this]() {
-        // Repeats of ZL/ZR/←/→ refresh heldSeekLastInputMs_; a quiet period
-        // means the button was released, so commit the accelerated drag once.
+        // Repeats of L/R refresh heldSeekLastInputMs_; a quiet period means
+        // release, so commit the accelerated shoulder drag once.
         pollHeldSeekRelease(nowMs());
         if (backConfirmArmed_ && nowMs() - lastBackMs_ > 2500.0) {
             backConfirmArmed_ = false;
