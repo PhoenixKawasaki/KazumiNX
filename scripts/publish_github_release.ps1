@@ -1,5 +1,6 @@
-# Rebuild the clean source archive and replace an existing GitHub Release's
-# assets in place. No version bump, no manual zip, no tokens in this script.
+# Upload/replace the NRO on an existing GitHub Release. GitHub generates the
+# source ZIP/TAR archives automatically from the release tag; do not package
+# or upload a local source archive. No version bump or tokens in this script.
 # Requires GitHub credentials already available to git credential fill.
 param(
     [string]$Repository = 'PhoenixKawasaki/KazumiNX',
@@ -28,49 +29,23 @@ if (-not $release) {
     $body = @{ tag_name = $tag; target_commitish = $sha; name = "KazumiNX $tag"; draft = $false; prerelease = $false; make_latest = 'true' } | ConvertTo-Json -Compress
     $release = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 60
 }
-$work = Join-Path $root "build-logs\publish-assets\$tag"
-$stage = Join-Path $work "KazumiNX-$tag"
-$zip = Join-Path $work "KazumiNX-$tag-source.zip"
-if (Test-Path $work) { Remove-Item -LiteralPath $work -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $stage, (Join-Path $stage 'third_party'), (Join-Path $stage 'docs') | Out-Null
-foreach ($name in 'CMakeLists.txt', 'README.md', '.gitignore', 'src', 'tests', 'scripts') {
-    Copy-Item -LiteralPath (Join-Path $root $name) -Destination $stage -Recurse -Force
-}
 # Local README.md is the canonical English README for every upload. Never
 # replace it with a localized README from another branch or remote edit.
 $readmeText = Get-Content (Join-Path $root 'README.md') -Raw -Encoding UTF8
 if ($readmeText -match '[\u4e00-\u9fff]') {
     throw 'README.md must contain no Chinese text; keep the upload README in English.'
 }
-# Keep the original repository license even if this checkout predates it.
-try {
-    $lic = Invoke-RestMethod "$api/contents/LICENSE?ref=main" -Headers $headers -TimeoutSec 30
-    if ($lic.content) {
-        $licText = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($lic.content -replace '\s', '')))
-        [IO.File]::WriteAllText((Join-Path $stage 'LICENSE'), $licText, [Text.UTF8Encoding]::new($false))
-    }
-} catch { if (Test-Path (Join-Path $root 'LICENSE')) { Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE') -Force } }
-Copy-Item -LiteralPath (Join-Path $root 'third_party\opencc') -Destination (Join-Path $stage 'third_party') -Recurse -Force
-robocopy (Join-Path $root 'third_party\borealis') (Join-Path $stage 'third_party\borealis') /E /XD .git /XF .git /NFL /NDL /NJH /NJS /NP | Out-Null
-$gitPointer = Join-Path $stage 'third_party\borealis\.git'
-if (Test-Path $gitPointer -PathType Leaf) { Remove-Item -LiteralPath $gitPointer -Force }
-Get-ChildItem -LiteralPath (Join-Path $root 'docs') -Filter '*.md' -File | Copy-Item -Destination (Join-Path $stage 'docs') -Force
-# Never publish generated build folders, credentials, emulator dirs or temporary editors.
-Get-ChildItem -LiteralPath $stage -Recurse -Force -Directory | Where-Object { $_.Name -like '*.tmpdir' -or $_.Name -eq '.git' } | Remove-Item -Recurse -Force
-tar.exe -a -c -f $zip -C $work "KazumiNX-$tag"
-if ($LASTEXITCODE -ne 0) { throw 'tar.exe failed to create source archive' }
 $nro = Join-Path $root 'build-switch\KazumiNX.nro'
 if (-not (Test-Path $nro)) { throw 'Missing build-switch/KazumiNX.nro; run scripts/build_switch.sh first.' }
 Write-Output ("Keeping existing release id={0} tag={1}; replacing assets only." -f $release.id, $tag)
 foreach ($old in @($release.assets)) {
     if ($old.name -in @("KazumiNX-$tag.nro", "KazumiNX-$tag-source.zip", 'KazumiNX.nro', 'KazumiNX-source.zip')) {
-        Write-Output "Removing old asset $($old.name)"
+        Write-Output "Removing old manually attached asset $($old.name) (GitHub provides generated source archives automatically)"
         Invoke-RestMethod -Method Delete -Uri "$api/releases/assets/$($old.id)" -Headers $headers -TimeoutSec 60
     }
 }
 $uploads = @(
-    @{ Path = $nro; Name = "KazumiNX-$tag.nro"; Type = 'application/octet-stream' },
-    @{ Path = $zip; Name = "KazumiNX-$tag-source.zip"; Type = 'application/zip' }
+    @{ Path = $nro; Name = "KazumiNX-$tag.nro"; Type = 'application/octet-stream' }
 )
 foreach ($a in $uploads) {
     $len = (Get-Item -LiteralPath $a.Path).Length
