@@ -63,7 +63,7 @@ PlayerPreferences playerPrefsFromJson(const json& root) {
         p.muted = j["muted"].get<bool>();
     }
     if (j.contains("danmakuOpacity") && j["danmakuOpacity"].is_number()) {
-        p.danmakuOpacity = std::clamp(j["danmakuOpacity"].get<double>(), 0.0, 1.0);
+        p.danmakuOpacity = std::clamp(j["danmakuOpacity"].get<double>(), 0.1, 1.0);
     }
     if (j.contains("danmakuSpeed") && j["danmakuSpeed"].is_number()) {
         const double v = j["danmakuSpeed"].get<double>();
@@ -71,19 +71,16 @@ PlayerPreferences playerPrefsFromJson(const json& root) {
     }
     if (j.contains("danmakuFontScale") && j["danmakuFontScale"].is_number()) {
         const double v = j["danmakuFontScale"].get<double>();
-        if (v > 0.0) p.danmakuFontScale = v;
+        if (v > 0.0) p.danmakuFontScale = std::clamp(v, 0.5, 1.75);
     }
     if (j.contains("danmakuArea") && j["danmakuArea"].is_number()) {
-        p.danmakuArea = std::clamp(j["danmakuArea"].get<double>(), 0.3, 1.0);
+        p.danmakuArea = std::clamp(j["danmakuArea"].get<double>(), 0.25, 1.0);
     }
     if (j.contains("brightness") && j["brightness"].is_number()) {
         p.brightness = std::clamp(j["brightness"].get<double>(), 0.2, 1.0);
     }
     if (j.contains("danmakuSourceMode") && j["danmakuSourceMode"].is_number_integer()) {
         p.danmakuSourceMode = std::clamp(j["danmakuSourceMode"].get<int>(), 0, 2);
-    }
-    if (j.contains("skipIntroSec") && j["skipIntroSec"].is_number()) {
-        p.skipIntroSec = std::clamp(j["skipIntroSec"].get<double>(), 0.0, 600.0);
     }
     if (j.contains("skipOutroSec") && j["skipOutroSec"].is_number()) {
         p.skipOutroSec = std::clamp(j["skipOutroSec"].get<double>(), 0.0, 600.0);
@@ -295,8 +292,7 @@ std::string LocalStore::toJsonString() const {
         {"danmakuArea", playerPrefs_.danmakuArea},
         {"brightness", playerPrefs_.brightness},
         {"danmakuSourceMode", playerPrefs_.danmakuSourceMode},
-        {"skipIntroSec", playerPrefs_.skipIntroSec},
-        {"skipOutroSec", playerPrefs_.skipOutroSec},
+                {"skipOutroSec", playerPrefs_.skipOutroSec},
     };
     json searchPrefs = json{
         {"sort", searchPrefs_.sort},
@@ -659,13 +655,13 @@ void LocalStore::savePlayerPreferences(const PlayerPreferences& preferences) {
         playerPrefs_ = preferences;
         playerPrefs_.volume = std::clamp(playerPrefs_.volume, 0.0, 100.0);
         playerPrefs_.danmakuOpacity =
-            std::clamp(playerPrefs_.danmakuOpacity, 0.0, 1.0);
+            std::clamp(playerPrefs_.danmakuOpacity, 0.1, 1.0);
         if (playerPrefs_.danmakuSpeed <= 0.0) playerPrefs_.danmakuSpeed = 1.0;
-        if (playerPrefs_.danmakuFontScale <= 0.0) playerPrefs_.danmakuFontScale = 1.0;
-        playerPrefs_.danmakuArea = std::clamp(playerPrefs_.danmakuArea, 0.3, 1.0);
+        playerPrefs_.danmakuFontScale =
+            std::clamp(playerPrefs_.danmakuFontScale, 0.5, 1.75);
+        playerPrefs_.danmakuArea = std::clamp(playerPrefs_.danmakuArea, 0.25, 1.0);
         playerPrefs_.brightness = std::clamp(playerPrefs_.brightness, 0.2, 1.0);
         playerPrefs_.danmakuSourceMode = std::clamp(playerPrefs_.danmakuSourceMode, 0, 2);
-        playerPrefs_.skipIntroSec = std::clamp(playerPrefs_.skipIntroSec, 0.0, 600.0);
         playerPrefs_.skipOutroSec = std::clamp(playerPrefs_.skipOutroSec, 0.0, 600.0);
     }
     save();

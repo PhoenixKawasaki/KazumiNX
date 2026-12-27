@@ -25,7 +25,6 @@ struct PlayerPreferences {
     double danmakuArea = 0.75;
     double brightness = 1.0;
     int danmakuSourceMode = 0;
-    double skipIntroSec = 0.0;
     double skipOutroSec = 0.0;
 };
 

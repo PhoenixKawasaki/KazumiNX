@@ -52,9 +52,39 @@ constexpr double advanceSeekDrag(double preview, double anchor, int direction,
     return clampSeekPreview(preview + (direction < 0 ? -step : step), duration);
 }
 
+// Danmaku granularity mirrors wiliwili's player settings.
+inline constexpr int kDanmakuOpacityOptionCount = 10;
+inline constexpr double kDanmakuOpacityOptions[kDanmakuOpacityOptionCount] = {
+    1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1,
+};
+inline constexpr int kDanmakuFontOptionCount = 6;
+inline constexpr double kDanmakuFontOptions[kDanmakuFontOptionCount] = {
+    1.0, 1.25, 1.5, 1.75, 0.5, 0.75,
+};
+inline constexpr int kDanmakuAreaOptionCount = 4;
+inline constexpr double kDanmakuAreaOptions[kDanmakuAreaOptionCount] = {
+    0.75, 0.5, 0.25, 1.0,
+};
+
+constexpr int wrapDanmakuOptionIndex(int index, int count) {
+    return ((index % count) + count) % count;
+}
+
+constexpr int nearestDanmakuOptionIndex(double value, const double* options, int count) {
+    int best = 0;
+    double bestDistance = options[0] > value ? options[0] - value : value - options[0];
+    for (int i = 1; i < count; ++i) {
+        const double distance = options[i] > value ? options[i] - value : value - options[i];
+        if (distance < bestDistance) {
+            best = i;
+            bestDistance = distance;
+        }
+    }
+    return best;
+}
+
 constexpr double danmakuOpacityForIndex(int index) {
-    const int step = index % 3;
-    return step == 0 ? 1.0 : (step == 1 ? 0.7 : 0.4);
+    return kDanmakuOpacityOptions[wrapDanmakuOptionIndex(index, kDanmakuOpacityOptionCount)];
 }
 
 constexpr double danmakuSpeedForIndex(int index) {
@@ -63,12 +93,12 @@ constexpr double danmakuSpeedForIndex(int index) {
 }
 
 constexpr double danmakuFontScaleForIndex(int index) {
-    const int step = index % 3;
-    return step == 0 ? 1.0 : (step == 1 ? 1.25 : 0.8);
+    return kDanmakuFontOptions[wrapDanmakuOptionIndex(index, kDanmakuFontOptionCount)];
 }
 
 constexpr int danmakuOpacityIndexFromValue(double value) {
-    return value >= 0.85 ? 0 : (value >= 0.55 ? 1 : 2);
+    return nearestDanmakuOptionIndex(value, kDanmakuOpacityOptions,
+                                     kDanmakuOpacityOptionCount);
 }
 
 constexpr int danmakuSpeedIndexFromValue(double value) {
@@ -76,16 +106,15 @@ constexpr int danmakuSpeedIndexFromValue(double value) {
 }
 
 constexpr int danmakuFontIndexFromValue(double value) {
-    return value >= 1.12 ? 1 : (value < 0.9 ? 2 : 0);
+    return nearestDanmakuOptionIndex(value, kDanmakuFontOptions, kDanmakuFontOptionCount);
 }
 
 constexpr double danmakuAreaForIndex(int index) {
-    const int step = index % 3;
-    return step == 0 ? 0.75 : (step == 1 ? 0.5 : 1.0);
+    return kDanmakuAreaOptions[wrapDanmakuOptionIndex(index, kDanmakuAreaOptionCount)];
 }
 
 constexpr int danmakuAreaIndexFromValue(double value) {
-    return value >= 0.9 ? 2 : (value < 0.6 ? 1 : 0);
+    return nearestDanmakuOptionIndex(value, kDanmakuAreaOptions, kDanmakuAreaOptionCount);
 }
 
 constexpr double brightnessForIndex(int index) {
@@ -97,20 +126,9 @@ constexpr int brightnessIndexFromValue(double value) {
     return value >= 0.9 ? 0 : (value >= 0.7 ? 1 : 2);
 }
 
-constexpr double skipIntroSecondsForIndex(int index) {
-    const int step = index % 3;
-    return step == 0 ? 0.0 : (step == 1 ? 90.0 : 60.0);
-}
-
 constexpr double skipOutroSecondsForIndex(int index) {
     const int step = index % 3;
     return step == 0 ? 0.0 : (step == 1 ? 30.0 : 60.0);
-}
-
-constexpr bool shouldSkipIntro(double position, double duration, double skipSeconds,
-                               bool alreadyApplied) {
-    return !alreadyApplied && skipSeconds > 0.0 && duration > skipSeconds + 1.0 &&
-           position >= 0.2 && position < skipSeconds;
 }
 
 constexpr bool shouldSkipOutro(double position, double duration, double skipSeconds,

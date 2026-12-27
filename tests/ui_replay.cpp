@@ -518,58 +518,21 @@ void replayFrame() {
                 return;
             }
             if (settingsPhase == 32) {
-                brls::Logger::info("[Replay] PASS player settings area -> 100");
+                brls::Logger::info("[Replay] PASS player settings area -> 25");
                 settingsPhase = 33;
                 press(brls::BUTTON_A);
                 next = steady_clock::now() + 500ms;
                 return;
             }
             if (settingsPhase == 33) {
+                brls::Logger::info("[Replay] PASS player settings area -> 100");
+                settingsPhase = 34;
+                press(brls::BUTTON_A);
+                next = steady_clock::now() + 500ms;
+                return;
+            }
+            if (settingsPhase == 34) {
                 brls::Logger::info("[Replay] PASS player settings area -> 75");
-                settingsPhase = 50;
-                brls::View* settingsRoot = brls::Application::getCurrentFocus();
-                while (settingsRoot && settingsRoot->hasParent()) {
-                    settingsRoot = settingsRoot->getParent();
-                }
-                brls::View* brightness =
-                    settingsRoot ? settingsRoot->getView("ps-brightness") : nullptr;
-                if (!brightness) return fail();
-                for (brls::View* parent = brightness; parent; parent = parent->getParent()) {
-                    if (auto* scroll = dynamic_cast<brls::ScrollingFrame*>(parent)) {
-                        for (float offset = 0.0f; offset < 2000.0f; offset += 40.0f) {
-                            scroll->setContentOffsetY(offset, false);
-                            if (brightness->getFrame().inscribed(scroll->getFrame())) break;
-                        }
-                        break;
-                    }
-                }
-                brls::Application::giveFocus(brightness);
-                next = steady_clock::now() + 500ms;
-                return;
-            }
-            if (settingsPhase == 50) {
-                if (focus.find("ps-brightness") == std::string::npos) return fail();
-                settingsPhase = 51;
-                press(brls::BUTTON_A);
-                next = steady_clock::now() + 500ms;
-                return;
-            }
-            if (settingsPhase == 51) {
-                brls::Logger::info("[Replay] PASS player settings brightness -> 80");
-                settingsPhase = 52;
-                press(brls::BUTTON_A);
-                next = steady_clock::now() + 500ms;
-                return;
-            }
-            if (settingsPhase == 52) {
-                brls::Logger::info("[Replay] PASS player settings brightness -> 60");
-                settingsPhase = 53;
-                press(brls::BUTTON_A);
-                next = steady_clock::now() + 500ms;
-                return;
-            }
-            if (settingsPhase == 53) {
-                brls::Logger::info("[Replay] PASS player settings brightness -> 100");
                 settingsPhase = 80;
                 brls::View* settingsRoot = brls::Application::getCurrentFocus();
                 while (settingsRoot && settingsRoot->hasParent()) {
@@ -614,50 +577,6 @@ void replayFrame() {
             }
             if (settingsPhase == 83) {
                 brls::Logger::info("[Replay] PASS player settings danmaku source -> 0");
-                settingsPhase = 84;
-                brls::View* settingsRoot = brls::Application::getCurrentFocus();
-                while (settingsRoot && settingsRoot->hasParent()) {
-                    settingsRoot = settingsRoot->getParent();
-                }
-                brls::View* skipIntro =
-                    settingsRoot ? settingsRoot->getView("ps-skip-intro") : nullptr;
-                if (!skipIntro) return fail();
-                for (brls::View* parent = skipIntro; parent; parent = parent->getParent()) {
-                    if (auto* scroll = dynamic_cast<brls::ScrollingFrame*>(parent)) {
-                        for (float offset = 0.0f; offset < 2000.0f; offset += 40.0f) {
-                            scroll->setContentOffsetY(offset, false);
-                            if (skipIntro->getFrame().inscribed(scroll->getFrame())) break;
-                        }
-                        break;
-                    }
-                }
-                brls::Application::giveFocus(skipIntro);
-                next = steady_clock::now() + 500ms;
-                return;
-            }
-            if (settingsPhase == 84) {
-                if (focus.find("ps-skip-intro") == std::string::npos) return fail();
-                settingsPhase = 85;
-                press(brls::BUTTON_A);
-                next = steady_clock::now() + 500ms;
-                return;
-            }
-            if (settingsPhase == 85) {
-                brls::Logger::info("[Replay] PASS player settings skip intro -> 90");
-                settingsPhase = 86;
-                press(brls::BUTTON_A);
-                next = steady_clock::now() + 500ms;
-                return;
-            }
-            if (settingsPhase == 86) {
-                brls::Logger::info("[Replay] PASS player settings skip intro -> 60");
-                settingsPhase = 87;
-                press(brls::BUTTON_A);
-                next = steady_clock::now() + 500ms;
-                return;
-            }
-            if (settingsPhase == 87) {
-                brls::Logger::info("[Replay] PASS player settings skip intro -> 0");
                 settingsPhase = 88;
                 brls::View* settingsRoot = brls::Application::getCurrentFocus();
                 while (settingsRoot && settingsRoot->hasParent()) {
@@ -702,36 +621,6 @@ void replayFrame() {
             }
             if (settingsPhase == 91) {
                 brls::Logger::info("[Replay] PASS player settings skip outro -> 0");
-                settingsPhase = 54;
-                brls::View* settingsRoot = brls::Application::getCurrentFocus();
-                while (settingsRoot && settingsRoot->hasParent()) {
-                    settingsRoot = settingsRoot->getParent();
-                }
-                brls::View* volumeDown =
-                    settingsRoot ? settingsRoot->getView("ps-volume-down") : nullptr;
-                if (!volumeDown) return fail();
-                for (brls::View* parent = volumeDown; parent; parent = parent->getParent()) {
-                    if (auto* scroll = dynamic_cast<brls::ScrollingFrame*>(parent)) {
-                        for (float offset = 0.0f; offset < 2000.0f; offset += 40.0f) {
-                            scroll->setContentOffsetY(offset, false);
-                            if (volumeDown->getFrame().inscribed(scroll->getFrame())) break;
-                        }
-                        break;
-                    }
-                }
-                brls::Application::giveFocus(volumeDown);
-                next = steady_clock::now() + 500ms;
-                return;
-            }
-            if (settingsPhase == 54) {
-                if (focus.find("ps-volume-down") == std::string::npos) return fail();
-                settingsPhase = 55;
-                press(brls::BUTTON_A);
-                next = steady_clock::now() + 500ms;
-                return;
-            }
-            if (settingsPhase == 55) {
-                brls::Logger::info("[Replay] PASS player settings volume -> 95");
                 settingsPhase = 56;
                 brls::View* settingsRoot = brls::Application::getCurrentFocus();
                 while (settingsRoot && settingsRoot->hasParent()) {

@@ -78,12 +78,9 @@ private:
     int danmakuOpacityIndex_ = 0;
     int danmakuSpeedIndex_ = 0;
     int danmakuFontIndex_ = 0;
-    double skipIntroSec_ = 0.0;
     double skipOutroSec_ = 0.0;
-    bool skipIntroApplied_ = false;
     bool skipOutroApplied_ = false;
     double skipNoticeUntilMs_ = 0.0;
-    bool skipNoticeOutro_ = false;
     double lastActiveReportMs_ = 0.0;
     double lastInputMs_ = 0.0;
     bool hadPlaybackProgress_ = false;

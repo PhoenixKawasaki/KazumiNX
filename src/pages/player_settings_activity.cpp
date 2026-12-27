@@ -72,13 +72,13 @@ void PlayerSettingsActivity::refreshSummary() {
             return std::string(buf);
         };
         summaryLabel_->setText(uiFormat(
-            "当前：音量 {0}% · 静音 {1} · 弹幕 {2}%/{3}x/{4}% · 区域 {5}% · 亮度 {6}% · 弹幕源 {7} · 片头 {8}s / 片尾 {9}s",
-            {number(prefs.volume, "%.0f"), uiText(prefs.muted ? "开" : "关"),
+            "当前：静音 {0} · 弹幕 {1}%/{2}x/{3}% · 区域 {4}% · 弹幕源 {5} · 片尾 {6}s",
+            {uiText(prefs.muted ? "开" : "关"),
              number(prefs.danmakuOpacity * 100.0, "%.0f"),
              number(prefs.danmakuSpeed, "%.1f"), number(prefs.danmakuFontScale * 100.0, "%.0f"),
-             number(prefs.danmakuArea * 100.0, "%.0f"), number(prefs.brightness * 100.0, "%.0f"),
+             number(prefs.danmakuArea * 100.0, "%.0f"),
              uiText(kSourceNames[prefs.danmakuSourceMode % 3]),
-             number(prefs.skipIntroSec, "%.0f"), number(prefs.skipOutroSec, "%.0f")}));
+             number(prefs.skipOutroSec, "%.0f")}));
     }
     if (muteLabel_) muteLabel_->setText(prefs.muted ? "静音：开" : "静音：关");
     if (opacityLabel_) {
@@ -101,21 +101,10 @@ void PlayerSettingsActivity::refreshSummary() {
         std::snprintf(buf, sizeof(buf), "%.0f", prefs.danmakuArea * 100.0);
         areaLabel_->setText(uiFormat("弹幕显示区域：{0}%", {buf}));
     }
-    if (brightnessLabel_) {
-        char buf[32];
-        std::snprintf(buf, sizeof(buf), "%.0f", prefs.brightness * 100.0);
-        brightnessLabel_->setText(uiFormat("亮度：{0}%", {buf}));
-    }
     if (danmakuSourceLabel_) {
         static const char* kNames[] = {"自动合并全部", "优先弹弹play", "优先中转源"};
         danmakuSourceLabel_->setText(uiText("弹幕源：") +
                                       uiText(kNames[prefs.danmakuSourceMode % 3]));
-    }
-    if (skipIntroLabel_) {
-        char buf[32];
-        std::snprintf(buf, sizeof(buf), "%.0f", prefs.skipIntroSec);
-        skipIntroLabel_->setText(prefs.skipIntroSec <= 0.0 ? std::string("跳过片头：关")
-                                                           : uiFormat("跳过片头：{0} 秒", {buf}));
     }
     if (skipOutroLabel_) {
         char buf[32];
@@ -157,28 +146,6 @@ brls::View* PlayerSettingsActivity::createContentView() {
         refreshSummary();
     };
 
-    auto* volumeDown = makeSettingRow(
-        "音量 -5%", "降低播放器音量（下限 0%）", [this, change]() {
-            change([](PlayerPreferences& p) {
-                p.volume = clampVolumePercent(p.volume - 5.0);
-            });
-            brls::Logger::info("Player settings volume {:.0f}",
-                               LocalStore::instance().playerPreferences().volume);
-        });
-    volumeDown->setId("ps-volume-down");
-    root->addView(volumeDown);
-
-    auto* volumeUp = makeSettingRow(
-        "音量 +5%", "提高播放器音量（上限 100%）", [this, change]() {
-            change([](PlayerPreferences& p) {
-                p.volume = clampVolumePercent(p.volume + 5.0);
-            });
-            brls::Logger::info("Player settings volume {:.0f}",
-                               LocalStore::instance().playerPreferences().volume);
-        });
-    volumeUp->setId("ps-volume-up");
-    root->addView(volumeUp);
-
     auto* mute = makeSettingRow("静音：关", "切换保存的静音状态", [this, change]() {
         change([](PlayerPreferences& p) { p.muted = toggledMute(p.muted); });
         brls::Logger::info("Player settings mute {}",
@@ -188,7 +155,7 @@ brls::View* PlayerSettingsActivity::createContentView() {
     root->addView(mute);
 
     auto* opacity = makeSettingRow(
-        "弹幕透明度：100%", "100% / 70% / 40% 循环", [this, change]() {
+        "弹幕透明度：100%", "可选 10%-100%，步进 10%", [this, change]() {
             change([](PlayerPreferences& p) {
                 p.danmakuOpacity = danmakuOpacityForIndex(
                     danmakuOpacityIndexFromValue(p.danmakuOpacity) + 1);
@@ -212,7 +179,7 @@ brls::View* PlayerSettingsActivity::createContentView() {
     root->addView(speed);
 
     auto* font = makeSettingRow(
-        "弹幕字号：100%", "100% / 125% / 80% 循环", [this, change]() {
+        "弹幕字号：100%", "可选 50% / 75% / 100% / 125% / 150% / 175%", [this, change]() {
             change([](PlayerPreferences& p) {
                 p.danmakuFontScale = danmakuFontScaleForIndex(
                     danmakuFontIndexFromValue(p.danmakuFontScale) + 1);
@@ -224,7 +191,7 @@ brls::View* PlayerSettingsActivity::createContentView() {
     root->addView(font);
 
     auto* area = makeSettingRow(
-        "弹幕显示区域：75%", "75% / 50% / 100% 循环", [this, change]() {
+        "弹幕显示区域：75%", "可选 25% / 50% / 75% / 100%", [this, change]() {
             change([](PlayerPreferences& p) {
                 p.danmakuArea = danmakuAreaForIndex(danmakuAreaIndexFromValue(p.danmakuArea) + 1);
             });
@@ -234,38 +201,15 @@ brls::View* PlayerSettingsActivity::createContentView() {
     area->setId("ps-area");
     root->addView(area);
 
-    auto* brightness = makeSettingRow(
-        "亮度：100%", "100% / 80% / 60% 循环（仅画面，不影响弹幕与 OSD）", [this, change]() {
-            change([](PlayerPreferences& p) {
-                p.brightness = brightnessForIndex(brightnessIndexFromValue(p.brightness) + 1);
-            });
-            brls::Logger::info("Player settings brightness {:.0f}",
-                               LocalStore::instance().playerPreferences().brightness * 100.0);
-        }, &brightnessLabel_);
-    brightness->setId("ps-brightness");
-    root->addView(brightness);
-
     auto* danmakuSource = makeSettingRow(
         "弹幕源：自动合并全部",
-        "自动合并弹弹play、Animeko等全部可用源并去重，繁转简 / 优先主源 / 优先中转源", [this, change]() {
+        "自动合并弹弹play、Animeko等全部可用源并去重，优先主源 / 优先中转源", [this, change]() {
             change([](PlayerPreferences& p) { p.danmakuSourceMode = (p.danmakuSourceMode + 1) % 3; });
             brls::Logger::info("Player settings danmaku source mode {}",
                                LocalStore::instance().playerPreferences().danmakuSourceMode);
         }, &danmakuSourceLabel_);
     danmakuSource->setId("ps-danmaku-source");
     root->addView(danmakuSource);
-
-    auto* skipIntro = makeSettingRow(
-        "跳过片头：关", "关 / 90 秒 / 60 秒；播放到片头范围内自动跳一次", [this, change]() {
-            change([](PlayerPreferences& p) {
-                p.skipIntroSec = skipIntroSecondsForIndex(
-                    (p.skipIntroSec > 0.0 ? (p.skipIntroSec > 75.0 ? 1 : 2) : 0) + 1);
-            });
-            brls::Logger::info("Player settings skip intro {:.0f}",
-                               LocalStore::instance().playerPreferences().skipIntroSec);
-        }, &skipIntroLabel_);
-    skipIntro->setId("ps-skip-intro");
-    root->addView(skipIntro);
 
     auto* skipOutro = makeSettingRow(
         "跳过片尾：关", "关 / 30 秒 / 60 秒；接近结尾时自动跳一次", [this, change]() {
@@ -280,10 +224,14 @@ brls::View* PlayerSettingsActivity::createContentView() {
     root->addView(skipOutro);
 
     auto* reset = makeSettingRow(
-        "恢复默认设置", "音量 100% / 不静音 / 弹幕 100% · 1.0x · 100% · 区域 75% / 亮度 100%",
+        "恢复默认设置", "重置本页设置；播放界面的音量与亮度不会被重置",
         [this, change]() {
-            confirmDestructive("恢复默认播放器与弹幕设置？当前设置将被清空。", [this, change]() {
-                change([](PlayerPreferences& p) { p = PlayerPreferences{}; });
+            confirmDestructive("恢复本页默认设置？播放界面的音量与亮度将保留。", [this, change]() {
+                PlayerPreferences current = LocalStore::instance().playerPreferences();
+                PlayerPreferences defaults;
+                defaults.volume = current.volume;
+                defaults.brightness = current.brightness;
+                change([defaults](PlayerPreferences& p) { p = defaults; });
                 brls::Logger::info("Player settings reset to defaults");
             }, "确认恢复");
         });

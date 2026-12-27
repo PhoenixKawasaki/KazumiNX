@@ -237,38 +237,26 @@ foreach ($run in 1..$Runs) {
          $log -notmatch 'Player settings mute off' -or
          $log -notmatch '\[Replay\] PASS player settings mute' -or
          $log -notmatch 'Player settings area 50' -or
+         $log -notmatch 'Player settings area 25' -or
          $log -notmatch 'Player settings area 100' -or
          $log -notmatch 'Player settings area 75' -or
          $log -notmatch '\[Replay\] PASS player settings area -> 50' -or
+         $log -notmatch '\[Replay\] PASS player settings area -> 25' -or
          $log -notmatch '\[Replay\] PASS player settings area -> 100' -or
          $log -notmatch '\[Replay\] PASS player settings area -> 75' -or
-         $log -notmatch 'Player settings brightness 80' -or
-         $log -notmatch 'Player settings brightness 60' -or
-         $log -notmatch 'Player settings brightness 100' -or
-         $log -notmatch '\[Replay\] PASS player settings brightness -> 80' -or
-         $log -notmatch '\[Replay\] PASS player settings brightness -> 60' -or
-         $log -notmatch '\[Replay\] PASS player settings brightness -> 100' -or
          $log -notmatch 'Player settings danmaku source mode 1' -or
          $log -notmatch 'Player settings danmaku source mode 2' -or
          $log -notmatch 'Player settings danmaku source mode 0' -or
          $log -notmatch '\[Replay\] PASS player settings danmaku source -> 1' -or
          $log -notmatch '\[Replay\] PASS player settings danmaku source -> 2' -or
          $log -notmatch '\[Replay\] PASS player settings danmaku source -> 0' -or
-         $log -notmatch 'Player settings skip intro 90' -or
-         $log -notmatch 'Player settings skip intro 60' -or
-         $log -notmatch 'Player settings skip intro 0' -or
-         $log -notmatch '\[Replay\] PASS player settings skip intro -> 90' -or
-         $log -notmatch '\[Replay\] PASS player settings skip intro -> 60' -or
-         $log -notmatch '\[Replay\] PASS player settings skip intro -> 0' -or
          $log -notmatch 'Player settings skip outro 30' -or
          $log -notmatch 'Player settings skip outro 60' -or
          $log -notmatch 'Player settings skip outro 0' -or
          $log -notmatch '\[Replay\] PASS player settings skip outro -> 30' -or
          $log -notmatch '\[Replay\] PASS player settings skip outro -> 60' -or
          $log -notmatch '\[Replay\] PASS player settings skip outro -> 0' -or
-         $log -notmatch 'Player settings volume 95' -or
          $log -notmatch 'Player settings reset to defaults' -or
-         $log -notmatch '\[Replay\] PASS player settings volume -> 95' -or
          $log -notmatch '\[Replay\] PASS player settings reset to defaults')) {
         throw "Settings section headings regression failed, see $out"
     }

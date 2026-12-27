@@ -54,6 +54,10 @@ constexpr float kProgressHandleSize = 36.0f;
 constexpr float kProgressHandleActiveSize = 40.0f;
 constexpr float kProgressHitHeight = 44.0f;
 constexpr double kSeekNoticeMs = 1500.0;
+constexpr float kOsdPopupTitleFontSize = 22.0f;
+constexpr float kOsdPopupDetailFontSize = 14.0f;
+constexpr float kOsdPopupLineHeight = 1.35f;
+constexpr float kOsdPopupDetailGap = 5.0f;
 
 // Touch-only long press: after 550ms of a steady finger, activate temporary
 // 2x playback; releasing restores the previous speed. Moving >20px cancels.
@@ -205,14 +209,15 @@ brls::View* PlayerActivity::createContentView() {
 
     titleLabel_ = new LocalizedLabel();
     titleLabel_->setFontSize(22);
+    titleLabel_->setLineHeight(1.30f);
     titleLabel_->setTextColor(nvgRGB(245, 248, 255));
     titleLabel_->setText(req_.title.empty() ? "KazumiNX Player" : req_.title);
     osdBox_->addView(titleLabel_);
 
     statsLabel_ = new LocalizedLabel();
     statsLabel_->setFontSize(16);
-    statsLabel_->setLineHeight(1.25f);
-    statsLabel_->setMarginTop(3);
+    statsLabel_->setLineHeight(1.35f);
+    statsLabel_->setMarginTop(4);
     statsLabel_->setTextColor(nvgRGB(180, 200, 220));
     statsLabel_->setText("初始化 mpv (deko3d)...");
     osdBox_->addView(statsLabel_);
@@ -240,14 +245,14 @@ brls::View* PlayerActivity::createContentView() {
     seekNoticeBox_->setBorderThickness(1);
     seekNoticeBox_->setVisibility(brls::Visibility::GONE);
     seekNoticeTitleLabel_ = new LocalizedLabel();
-    seekNoticeTitleLabel_->setFontSize(22);
-    seekNoticeTitleLabel_->setLineHeight(1.20f);
+    seekNoticeTitleLabel_->setFontSize(kOsdPopupTitleFontSize);
+    seekNoticeTitleLabel_->setLineHeight(kOsdPopupLineHeight);
     seekNoticeTitleLabel_->setTextColor(nvgRGB(248, 250, 255));
     seekNoticeBox_->addView(seekNoticeTitleLabel_);
     seekNoticeDetailLabel_ = new LocalizedLabel();
-    seekNoticeDetailLabel_->setFontSize(14);
-    seekNoticeDetailLabel_->setLineHeight(1.20f);
-    seekNoticeDetailLabel_->setMarginTop(2);
+    seekNoticeDetailLabel_->setFontSize(kOsdPopupDetailFontSize);
+    seekNoticeDetailLabel_->setLineHeight(kOsdPopupLineHeight);
+    seekNoticeDetailLabel_->setMarginTop(kOsdPopupDetailGap);
     seekNoticeDetailLabel_->setTextColor(nvgRGB(180, 200, 220));
     seekNoticeBox_->addView(seekNoticeDetailLabel_);
     seekOverlay->addView(seekNoticeBox_);
@@ -295,15 +300,15 @@ brls::View* PlayerActivity::createContentView() {
     bufferingLabels->setJustifyContent(brls::JustifyContent::CENTER);
     bufferingLabels->setFocusable(false);
     bufferingTitleLabel_ = new LocalizedLabel();
-    bufferingTitleLabel_->setFontSize(22);
-    bufferingTitleLabel_->setLineHeight(1.05f);
+    bufferingTitleLabel_->setFontSize(kOsdPopupTitleFontSize);
+    bufferingTitleLabel_->setLineHeight(kOsdPopupLineHeight);
     bufferingTitleLabel_->setTextColor(nvgRGB(248, 250, 255));
     bufferingTitleLabel_->setText("0%");
     bufferingLabels->addView(bufferingTitleLabel_);
     bufferingDetailLabel_ = new LocalizedLabel();
-    bufferingDetailLabel_->setFontSize(20);
-    bufferingDetailLabel_->setLineHeight(1.2f);
-    bufferingDetailLabel_->setMarginTop(2);
+    bufferingDetailLabel_->setFontSize(kOsdPopupDetailFontSize);
+    bufferingDetailLabel_->setLineHeight(kOsdPopupLineHeight);
+    bufferingDetailLabel_->setMarginTop(kOsdPopupDetailGap);
     bufferingDetailLabel_->setTextColor(nvgRGB(200, 214, 230));
     bufferingDetailLabel_->setText("测速中…");
     bufferingLabels->addView(bufferingDetailLabel_);
@@ -341,7 +346,7 @@ void PlayerActivity::buildBottomOsd(brls::Box* root) {
 
     pauseBadge_ = new LocalizedLabel();
     pauseBadge_->setFontSize(16);
-    pauseBadge_->setLineHeight(1.25f);
+    pauseBadge_->setLineHeight(1.30f);
     pauseBadge_->setTextColor(nvgRGB(255, 213, 79));
     pauseBadge_->setText("▶‖ 已暂停");
     pauseBadge_->setVisibility(brls::Visibility::GONE);
@@ -349,7 +354,7 @@ void PlayerActivity::buildBottomOsd(brls::Box* root) {
 
     timeLabel_ = new LocalizedLabel();
     timeLabel_->setFontSize(16);
-    timeLabel_->setLineHeight(1.25f);
+    timeLabel_->setLineHeight(1.30f);
     timeLabel_->setTextColor(nvgRGB(220, 230, 245));
     timeLabel_->setText("00:00 / 00:00");
     statusRow->addView(timeLabel_);
@@ -412,8 +417,8 @@ void PlayerActivity::buildBottomOsd(brls::Box* root) {
 
     hintLabel_ = new LocalizedLabel();
     hintLabel_->setFontSize(16);
-    hintLabel_->setLineHeight(1.25f);
-    hintLabel_->setMarginTop(2);
+    hintLabel_->setLineHeight(1.30f);
+    hintLabel_->setMarginTop(3);
     hintLabel_->setSingleLine(true);
     hintLabel_->setTextColor(nvgRGBA(150, 170, 195, 220));
     hintLabel_->setText(kPlayerHint);
@@ -656,7 +661,6 @@ void PlayerActivity::savePlayerPreferences() {
         prefs.danmakuArea = dm.areaRatio();
         prefs.brightness = videoView_->brightness();
     }
-    prefs.skipIntroSec = skipIntroSec_;
     prefs.skipOutroSec = skipOutroSec_;
     LocalStore::instance().savePlayerPreferences(prefs);
 }
@@ -736,7 +740,8 @@ void PlayerActivity::onContentAvailable() {
         return true;
     });
     root->registerAction(uiText("弹幕透明度"), brls::BUTTON_LSB, [this](brls::View*) {
-        danmakuOpacityIndex_ = (danmakuOpacityIndex_ + 1) % 3;
+        danmakuOpacityIndex_ =
+            (danmakuOpacityIndex_ + 1) % kDanmakuOpacityOptionCount;
         const double opacity = danmakuOpacityForIndex(danmakuOpacityIndex_);
         if (videoView_) videoView_->danmaku().setOpacity(static_cast<float>(opacity));
         danmakuNoticeUntilMs_ = nowMs() + 1500.0;
@@ -803,7 +808,7 @@ void PlayerActivity::onContentAvailable() {
         return true;
     });
     root->registerAction(uiText("弹幕字号"), brls::BUTTON_BACK, [this](brls::View*) {
-        danmakuFontIndex_ = (danmakuFontIndex_ + 1) % 3;
+        danmakuFontIndex_ = (danmakuFontIndex_ + 1) % kDanmakuFontOptionCount;
         const double scale = danmakuFontScaleForIndex(danmakuFontIndex_);
         if (videoView_) videoView_->danmaku().setFontScale(static_cast<float>(scale));
         danmakuFontNoticeUntilMs_ = nowMs() + 1500.0;
@@ -1023,9 +1028,7 @@ void PlayerActivity::onContentAvailable() {
     danmakuOpacityIndex_ = danmakuOpacityIndexFromValue(prefs.danmakuOpacity);
     danmakuSpeedIndex_ = danmakuSpeedIndexFromValue(prefs.danmakuSpeed);
     danmakuFontIndex_ = danmakuFontIndexFromValue(prefs.danmakuFontScale);
-    skipIntroSec_ = prefs.skipIntroSec;
     skipOutroSec_ = prefs.skipOutroSec;
-    skipIntroApplied_ = false;
     skipOutroApplied_ = false;
     brls::Logger::info(
         "Player prefs volume={:.0f} muted={} opacity={:.0f} speed={:.1f} font={:.0f} area={:.0f} brightness={:.0f}",
@@ -1146,18 +1149,10 @@ void PlayerActivity::updateOsd() {
         lastActiveReportMs_ = now;
         reportUserActiveForVideo();
     }
-    if (shouldSkipIntro(st.timePos, st.duration, skipIntroSec_, skipIntroApplied_)) {
-        skipIntroApplied_ = true;
-        MpvCore::instance().seekAbsolute(skipIntroSec_);
-        skipNoticeUntilMs_ = nowMs() + 2500.0;
-        skipNoticeOutro_ = false;
-        brls::Logger::info("Player skip intro to {:.0f}", skipIntroSec_);
-        touchOsd();
-    } else if (shouldSkipOutro(st.timePos, st.duration, skipOutroSec_, skipOutroApplied_)) {
+    if (shouldSkipOutro(st.timePos, st.duration, skipOutroSec_, skipOutroApplied_)) {
         skipOutroApplied_ = true;
         MpvCore::instance().seekAbsolute(st.duration);
         skipNoticeUntilMs_ = nowMs() + 2500.0;
-        skipNoticeOutro_ = true;
         brls::Logger::info("Player skip outro {:.0f}s before end", skipOutroSec_);
         touchOsd();
     }
@@ -1203,13 +1198,7 @@ void PlayerActivity::updateOsd() {
     } else if (playbackFinished) {
         statusText = uiText("播放完毕 · 按 B 返回选集");
     } else if (nowMs() < skipNoticeUntilMs_) {
-        if (skipNoticeOutro_) {
-            statusText =
-                uiFormat("已跳过片尾 {0} 秒", {numberText(skipOutroSec_, "%.0f")});
-        } else {
-            statusText =
-                uiFormat("已跳过片头 {0} 秒", {numberText(skipIntroSec_, "%.0f")});
-        }
+        statusText = uiFormat("已跳过片尾 {0} 秒", {numberText(skipOutroSec_, "%.0f")});
     } else if (nowMs() < danmakuFontNoticeUntilMs_) {
         statusText = uiFormat(
             "弹幕字号：{0}%",

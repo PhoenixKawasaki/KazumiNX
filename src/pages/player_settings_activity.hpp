@@ -18,9 +18,7 @@ private:
     brls::Label* speedLabel_ = nullptr;
     brls::Label* fontLabel_ = nullptr;
     brls::Label* areaLabel_ = nullptr;
-    brls::Label* brightnessLabel_ = nullptr;
     brls::Label* danmakuSourceLabel_ = nullptr;
-    brls::Label* skipIntroLabel_ = nullptr;
     brls::Label* skipOutroLabel_ = nullptr;
 };
 

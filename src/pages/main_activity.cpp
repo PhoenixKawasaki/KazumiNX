@@ -1387,7 +1387,7 @@ brls::View* MainActivity::buildProfileTab() {
     root->addView(makeSectionHeading(settingsSectionTitle(2)));
     auto* playerSettingsButton = makeRowButton(
         "播放与弹幕设置",
-        "音量 / 静音 / 画面亮度 / 弹幕样式与源 / 跳过片头片尾",
+        "静音 / 弹幕样式与源 / 跳过片尾",
         []() {
             brls::Application::pushActivity(new PlayerSettingsActivity());
         },
