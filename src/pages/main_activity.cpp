@@ -29,6 +29,7 @@
 #include "pages/player_settings_activity.hpp"
 #include "view/image_loader.hpp"
 #include "view/icon_label.hpp"
+#include "view/anime_card.hpp"
 #include "view/mpv_core.hpp"
 #include "view/theme.hpp"
 #include "view/touch.hpp"
@@ -321,71 +322,7 @@ brls::Box* makeHistoryCloseButton(const std::string& id, std::function<void()> o
 brls::View* makeBangumiCard(const BangumiItem& item, const std::string& subtitle,
                             std::shared_ptr<std::atomic<bool>> tabAlive,
                             std::function<void()> onClick) {
-    auto* card = new brls::Box();
-    card->setId("subject-" + std::to_string(item.id));
-    card->setAxis(brls::Axis::ROW);
-    card->setAlignItems(brls::AlignItems::CENTER);
-    card->setHeight(material::historyCardHeight);
-    card->setPadding(material::historyCardPaddingV, material::spaceLg,
-                     material::historyCardPaddingV, material::spaceLg);
-    card->setMarginBottom(material::spaceSm);
-    card->setCornerRadius(material::switchCardRadius);
-    card->setHighlightCornerRadius(material::switchCardRadius);
-    card->setBackgroundColor(surfaceRaisedColor());
-    card->setBorderColor(surfaceRaisedColor());
-    card->setBorderThickness(1.0f);
-    card->setFocusable(true);
-    card->setHideHighlightBackground(true);
-
-#ifdef KAZUMINX_ENABLE_COVERS
-    auto* cover = new CoverImage();
-    cover->setWidth(material::historyCoverWidth);
-    cover->setHeight(material::historyCoverHeight);
-    cover->setCornerRadius(material::switchCoverRadius);
-    cover->setScalingType(brls::ImageScalingType::FILL);
-    cover->setBackgroundColor(surfaceMutedColor());
-    cover->setMarginRight(16);
-    card->addView(cover);
-
-    if (!item.coverUrl.empty()) {
-        ImageLoader::instance().load(cover, item.coverUrl, std::move(tabAlive));
-    }
-#else
-    (void)tabAlive;  // 封面关闭时无需生命周期令牌
-#endif
-
-    auto* info = new brls::Box();
-    info->setAxis(brls::Axis::COLUMN);
-    info->setGrow(1.0f);
-
-    auto* t = new LocalizedLabel();
-    t->setFontSize(material::historyTitleFontSize);
-    t->setTextColor(primaryTextColor());
-    t->setText(displayAnimeTitle(item));
-    info->addView(t);
-
-    auto* s = new LocalizedLabel();
-    s->setFontSize(typography::kLabelMedium);
-    s->setMarginTop(5);
-    s->setTextColor(secondaryTextColor());
-    s->setText(subtitle);
-    info->addView(s);
-
-    card->addView(info);
-    auto* chevron = new IconLabel(icons::kChevronRight);
-    chevron->setFontSize(26);
-    chevron->setMarginLeft(12);
-    chevron->setTextColor(secondaryTextColor());
-    card->addView(chevron);
-
-    if (onClick) {
-        card->registerClickAction([cb = std::move(onClick)](brls::View*) {
-            cb();
-            return true;
-        });
-        enableTouchTap(card);
-    }
-    return card;
+    return makeAnimeHistoryCard(item, subtitle, std::move(tabAlive), std::move(onClick));
 }
 
 brls::View* makePosterCard(const BangumiItem& item,
@@ -418,11 +355,11 @@ brls::View* makePosterCard(const BangumiItem& item,
 #else
     (void)alive;  // 封面关闭时无需生命周期令牌
 #endif
-    auto* title = new LocalizedLabel();
+    auto* title = new AnimeTitleLabel();
     title->setFontSize(material::posterTitleFontSize);
     title->setSingleLine(true);
     title->setTextColor(primaryTextColor());
-    title->setText(displayAnimeTitle(item));
+    title->setAnime(item);
     title->setMarginTop(7);
     card->addView(title);
     auto* meta = new LocalizedLabel();
@@ -486,13 +423,13 @@ brls::View* MainActivity::createContentView() {
             icons::kHome, icons::kTimeline, icons::kSearch, icons::kFavoriteBorder,
             icons::kSettings,
         };
-        sidebar->setWidth(80);
+        sidebar->setWidth(88);
         auto* sidebarContent = dynamic_cast<brls::Box*>(sidebar->getItem(0)->getParent());
         if (sidebarContent) sidebarContent->setPadding(16, 12, 16, 12);
         for (int i = 0; i < tabCount; ++i) {
             auto* item = sidebar->getItem(i);
-            item->setWidth(56);
-            item->setHeight(56);
+            item->setWidth(64);
+            item->setHeight(64);
             item->setMarginBottom(8);
             item->setAlignItems(brls::AlignItems::CENTER);
             if (auto* accent = item->getView("brls/sidebar/item_accent")) {
@@ -506,7 +443,7 @@ brls::View* MainActivity::createContentView() {
             if (auto* label = dynamic_cast<brls::Label*>(
                     item->getView("brls/sidebar/item_label"))) {
                 label->setFont(iconFont);
-                label->setFontSize(40);
+                label->setFontSize(36);
                 label->setLineHeight(1.0f);
                 label->setHorizontalAlign(brls::HorizontalAlign::CENTER);
                 label->setVerticalAlign(brls::VerticalAlign::CENTER);

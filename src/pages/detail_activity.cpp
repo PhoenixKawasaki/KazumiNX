@@ -24,6 +24,7 @@
 #include "core/ui_typography.hpp"
 #include "core/worker.hpp"
 #include "pages/player_activity.hpp"
+#include "view/anime_card.hpp"
 #include "view/image_loader.hpp"
 #include "view/icon_label.hpp"
 #include "view/theme.hpp"
@@ -158,7 +159,9 @@ brls::Box* makeOptionChipButton(const std::string& label, bool active,
 
 }  // namespace
 
-DetailActivity::DetailActivity(BangumiItem item) : item_(std::move(item)) {}
+DetailActivity::DetailActivity(BangumiItem item) : item_(std::move(item)) {
+    englishTitle_ = LocalStore::instance().englishTitle(item_.id);
+}
 
 DetailActivity::~DetailActivity() {
     *alive_ = false;
@@ -179,11 +182,18 @@ void DetailActivity::loadEnglishTitleIfNeeded() {
     const BangumiItem item = item_;
     TaskWorker::instance().post([this, alive, item]() {
         CurlHttpClient http;
-        RuleQueryResult result = queryAnikotoEnglishForSubject(http, 0, item);
-        brls::sync([this, alive, ok = result.ok(), title = result.matchedTitle]() {
+        std::string title = fetchAnimekoEnglishTitle(http, item.id);
+        if (title.empty()) {
+            // Animeko's Bangumi-id metadata is preferred. Keep the existing
+            // AnikotoTV search as a fallback for titles without an alias there.
+            RuleQueryResult result = queryAnikotoEnglishForSubject(http, 0, item);
+            if (result.ok()) title = result.matchedTitle;
+        }
+        brls::sync([this, alive, title = std::move(title)]() {
             if (!*alive) return;
             englishTitleLoading_ = false;
-            if (!ok || title.empty()) return;
+            if (title.empty()) return;
+            LocalStore::instance().setEnglishTitle(item_.id, title);
             englishTitle_ = title;
             updateDetailTitle();
         });
@@ -405,12 +415,7 @@ brls::View* DetailActivity::createContentView() {
     relationsBox_ = new brls::Box();
     relationsBox_->setId("detail-relations");
     relationsBox_->setAxis(brls::Axis::COLUMN);
-    relationsBox_->setPadding(16, 20, 16, 20);
     relationsBox_->setMarginTop(14);
-    relationsBox_->setCornerRadius(material::switchCardRadius);
-    relationsBox_->setBackgroundColor(surfaceRaisedColor());
-    relationsBox_->setBorderColor(surfaceRaisedColor());
-    relationsBox_->setBorderThickness(1.0f);
     relationsBox_->setVisibility(brls::Visibility::GONE);
     root->addView(relationsBox_);
 
@@ -467,10 +472,23 @@ void DetailActivity::loadSubjectDetails() {
                 return;
             }
             tagsBox_->clearViews();
-            if (!res.tags.empty()) {
+            std::vector<std::string> localizedTags;
+            localizedTags.reserve(res.tags.size());
+            for (const auto& tag : res.tags) {
+                std::string label = localizeAnimeTag(tag.name);
+                if (uiLanguage() == UiLanguage::English &&
+                    !looksLikeEnglishText(label)) {
+                    // No English form is known for this proper name. Showing
+                    // the Chinese tag in English mode would break the language
+                    // anchoring, so leave it out of the visible tag list.
+                    continue;
+                }
+                localizedTags.push_back(std::move(label));
+            }
+            if (!localizedTags.empty()) {
                 constexpr size_t kTagColumns = 5;
                 constexpr size_t kMaxVisibleTags = 12;
-                const size_t shown = std::min(res.tags.size(), kMaxVisibleTags);
+                const size_t shown = std::min(localizedTags.size(), kMaxVisibleTags);
                 brls::Box* row = nullptr;
                 for (size_t i = 0; i < shown; ++i) {
                     if (i % kTagColumns == 0) {
@@ -488,15 +506,15 @@ void DetailActivity::loadSubjectDetails() {
                     auto* label = new LocalizedLabel();
                     label->setFontSize(typography::kBodySmall);
                     label->setTextColor(primaryTextColor());
-                    label->setText(res.tags[i].name);
+                    label->setText(localizedTags[i]);
                     pill->addView(label);
                     row->addView(pill);
                 }
-                if (res.tags.size() > shown) {
+                if (localizedTags.size() > shown) {
                     auto* more = new LocalizedLabel();
                     more->setFontSize(typography::kBodySmall);
                     more->setTextColor(secondaryTextColor());
-                    more->setText("+" + std::to_string(res.tags.size() - shown));
+                    more->setText("+" + std::to_string(localizedTags.size() - shown));
                     row->addView(more);
                 }
                 tagsBox_->setVisibility(brls::Visibility::VISIBLE);
@@ -537,47 +555,14 @@ void DetailActivity::loadSubjectRelations() {
             const size_t shown = std::min(res.items.size(), kMaxVisibleRelations);
             for (size_t i = 0; i < shown; ++i) {
                 const auto& relation = res.items[i];
-                // Kazumi exposes related works as individual destinations.
-                // Render each one as a flat Metro tile and keep the whole row
-                // clickable, instead of a dead multi-line text block.
-                auto* tile = new brls::Box(brls::Axis::ROW);
-                tile->setId("relation-" + std::to_string(relation.item.id));
-                tile->setAlignItems(brls::AlignItems::CENTER);
-                tile->setPadding(9, 14, 9, 14);
-                tile->setMarginBottom(6);
-                tile->setCornerRadius(material::switchCardRadius);
-                tile->setHighlightCornerRadius(material::switchCardRadius);
-                tile->setBackgroundColor(surfaceRaisedColor());
-                tile->setBorderColor(surfaceRaisedColor());
-                tile->setBorderThickness(1.0f);
-                tile->setFocusable(true);
-                tile->setHideHighlightBackground(true);
-                auto* kind = new LocalizedLabel();
-                kind->setFontSize(typography::kLabelMedium);
-                kind->setTextColor(accentColor());
-                kind->setMarginRight(12);
-                kind->setText(relation.relation);
-                tile->addView(kind);
-                auto* name = new LocalizedLabel();
-                name->setFontSize(typography::kBodyMedium);
-                name->setGrow(1.0f);
-                name->setSingleLine(true);
-                name->setTextColor(primaryTextColor());
-                name->setText(displayAnimeTitle(relation.item));
-                tile->addView(name);
-                auto* chevron = new IconLabel(icons::kChevronRight);
-                chevron->setFontSize(22);
-                chevron->setMarginLeft(8);
-                chevron->setTextColor(secondaryTextColor());
-                tile->addView(chevron);
                 const BangumiItem related = relation.item;
-                tile->registerClickAction([related](brls::View*) {
+                auto* card = makeAnimeHistoryCard(
+                    related, localizeAnimeTag(relation.relation), alive, [related]() {
                     brls::Logger::info("Detail relation tile opened subject={}", related.id);
                     brls::Application::pushActivity(new DetailActivity(related));
-                    return true;
                 });
-                enableTouchTap(tile);
-                relationsBox_->addView(tile);
+                card->setId("relation-" + std::to_string(relation.item.id));
+                relationsBox_->addView(card);
             }
             if (res.items.size() > shown) {
                 auto* more = new LocalizedLabel();

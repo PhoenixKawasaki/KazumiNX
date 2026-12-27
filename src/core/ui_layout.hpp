@@ -10,8 +10,8 @@ constexpr int episodeGridColumns(bool listView) {
 
 constexpr int posterGridColumns(int windowWidth) {
     // Five 215px cards plus 12px gaps need 1135px of content width, plus the
-    // 80px icon rail and 40px horizontal page padding = 1255px.
-    return windowWidth >= 2400 ? 6 : (windowWidth >= 1255 ? 5 : 3);
+    // 88px icon rail and 40px horizontal page padding = 1263px.
+    return windowWidth >= 2400 ? 6 : (windowWidth >= 1263 ? 5 : 3);
 }
 
 constexpr int settingsSectionCount() {

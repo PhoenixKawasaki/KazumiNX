@@ -167,6 +167,7 @@ void LocalStore::load() {
         favoriteRemovedAt_.clear();
         history_.clear();
         preferredRules_.clear();
+        englishTitles_.clear();
         searchHistory_.clear();
         playerPrefs_ = PlayerPreferences{};
         searchPrefs_ = SearchPreferences{};
@@ -218,6 +219,16 @@ void LocalStore::load() {
             }
         }
         preferredRules_ = preferredRulesFromJson(root);
+        if (root.contains("englishTitles") && root["englishTitles"].is_object()) {
+            for (const auto& [key, value] : root["englishTitles"].items()) {
+                if (!value.is_string() || value.get<std::string>().empty()) continue;
+                try {
+                    const int id = std::stoi(key);
+                    if (id > 0) englishTitles_[id] = value.get<std::string>();
+                } catch (...) {
+                }
+            }
+        }
         if (root.contains("searchHistory") && root["searchHistory"].is_array()) {
             for (const auto& value : root["searchHistory"]) {
                 if (value.is_string() && !value.get<std::string>().empty()) {
@@ -269,6 +280,10 @@ std::string LocalStore::toJsonString() const {
     for (const auto& [id, ruleName] : preferredRules_) {
         preferred[std::to_string(id)] = ruleName;
     }
+    json englishTitles = json::object();
+    for (const auto& [id, title] : englishTitles_) {
+        englishTitles[std::to_string(id)] = title;
+    }
     json searches = json::array();
     for (const auto& word : searchHistory_) searches.push_back(word);
     json prefs = json{
@@ -297,6 +312,7 @@ std::string LocalStore::toJsonString() const {
     return json{{"favorites", favs}, {"favoriteStatus", favStatus},
                 {"favoriteUpdatedAt", favUpdated}, {"favoriteRemovedAt", favRemoved},
                 {"history", hist}, {"preferredRules", preferred},
+                {"englishTitles", englishTitles},
                 {"searchHistory", searches}, {"playerPrefs", prefs},
            {"searchPrefs", searchPrefs}, {"coverCacheMb", coverCacheMb_},
            {"uiLanguage", uiLanguage_},
@@ -314,6 +330,7 @@ bool LocalStore::loadFromJsonString(const std::string& text) {
         favoriteRemovedAt_.clear();
         history_.clear();
         preferredRules_.clear();
+        englishTitles_.clear();
         searchHistory_.clear();
         playerPrefs_ = PlayerPreferences{};
         searchPrefs_ = SearchPreferences{};
@@ -365,6 +382,16 @@ bool LocalStore::loadFromJsonString(const std::string& text) {
             }
         }
         preferredRules_ = preferredRulesFromJson(root);
+        if (root.contains("englishTitles") && root["englishTitles"].is_object()) {
+            for (const auto& [key, value] : root["englishTitles"].items()) {
+                if (!value.is_string() || value.get<std::string>().empty()) continue;
+                try {
+                    const int id = std::stoi(key);
+                    if (id > 0) englishTitles_[id] = value.get<std::string>();
+                } catch (...) {
+                }
+            }
+        }
         if (root.contains("searchHistory") && root["searchHistory"].is_array()) {
             for (const auto& value : root["searchHistory"]) {
                 if (value.is_string() && !value.get<std::string>().empty()) {
@@ -709,6 +736,23 @@ void LocalStore::setUiLanguageCode(const std::string& code) {
     {
         std::lock_guard<std::mutex> lk(mu_);
         uiLanguage_ = code;
+    }
+    save();
+}
+
+std::string LocalStore::englishTitle(int bgmId) const {
+    std::lock_guard<std::mutex> lk(mu_);
+    const auto it = englishTitles_.find(bgmId);
+    return it == englishTitles_.end() ? std::string{} : it->second;
+}
+
+void LocalStore::setEnglishTitle(int bgmId, const std::string& title) {
+    if (bgmId <= 0 || title.empty()) return;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        const auto existing = englishTitles_.find(bgmId);
+        if (existing != englishTitles_.end() && existing->second == title) return;
+        englishTitles_[bgmId] = title;
     }
     save();
 }

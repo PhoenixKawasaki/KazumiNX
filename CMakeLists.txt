@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(KazumiNX VERSION 0.16.1 LANGUAGES C CXX)
+project(KazumiNX VERSION 0.16.2 LANGUAGES C CXX)
 # Public 0.x.x version: no developer/alpha suffix. Bumped per completed
 # improvement wave (0.4 baseline + five shipped waves: compact/search,
 # player OSD, Metro tiles, cross-links/timeline, feedback/control remap).
@@ -34,6 +34,7 @@ set(KAZUMI_CORE_SOURCES
     src/core/animeko_danmaku_source.cpp
     src/core/animeko_playback_source.cpp
     src/core/anikoto_english_source.cpp
+    src/core/anime_title.cpp
     src/core/subtitle_cache.cpp
     src/core/tiny_aes.c
     src/core/chinese_conversion.cpp
@@ -124,6 +125,7 @@ add_executable(KazumiNX
     src/view/danmaku_overlay.cpp
     src/view/color_emoji_atlas.cpp
     src/view/image_loader.cpp
+    src/view/anime_title_label.cpp
     src/view/video_view.cpp
     src/pages/main_activity.cpp
     src/pages/detail_activity.cpp

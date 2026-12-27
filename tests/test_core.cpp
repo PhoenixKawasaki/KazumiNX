@@ -1804,13 +1804,13 @@ static void testUiLayout() {
     EXPECT(kazumi::material::cardDeleteWidth == 56.0f);
     EXPECT(std::fabs(kazumi::material::posterCardHeight - 346.0f) < 0.001f);
     EXPECT(std::fabs(kazumi::material::posterCardWidth - 215.0f) < 0.001f);
-    // Five larger cards fit the 1160px content area left by the 80px icon rail.
+    // Five larger cards fit the 1152px content area left by the 88px icon rail.
     EXPECT(5.0f * (kazumi::material::posterCardWidth + 12.0f) <= 1160.0f);
     EXPECT(6.0f * (kazumi::material::posterCardWidth + 12.0f) > 1160.0f);
     EXPECT(std::fabs(kazumi::material::posterTitleFontSize - 20.0f) < 0.001f);
     EXPECT(std::fabs(kazumi::material::posterRatingFontSize - 17.5f) < 0.001f);
-    EXPECT(kazumi::posterGridColumns(1255) == 5);
-    EXPECT(kazumi::posterGridColumns(1254) == 3);
+    EXPECT(kazumi::posterGridColumns(1263) == 5);
+    EXPECT(kazumi::posterGridColumns(1262) == 3);
     EXPECT(kazumi::material::historyCardHeight == 124.0f);
     EXPECT(kazumi::material::historyCoverWidth == 80.0f);
     EXPECT(kazumi::material::historyCoverHeight == 112.0f);
@@ -2141,7 +2141,13 @@ void testUiLanguagesAndPersistence() {
     EXPECT(store.uiLanguageCode() == "en");
     store.setUiLanguageCode("fr");
     EXPECT(store.uiLanguageCode() == "en");
+    store.setEnglishTitle(400602, "Frieren: Beyond Journey's End");
+    EXPECT(store.loadFromJsonString(store.toJsonString()));
+    EXPECT(store.englishTitle(400602) == "Frieren: Beyond Journey's End");
+    EXPECT(store.englishTitle(400603).empty());
+    store.setEnglishTitle(400602, "Frieren: Beyond Journey's End");
     store.loadFromJsonString("{}");
+    EXPECT(store.englishTitle(400602).empty());
 
     EXPECT(animeTitleForLanguage("葬送的芙莉莲", "葬送のフリーレン", "",
                                  TitleLanguage::ZhHant) == "葬送的芙莉蓮");
@@ -2165,6 +2171,22 @@ void testUiLanguagesAndPersistence() {
     EXPECT(looksLikeEnglishText("Hello world"));
     EXPECT(!looksLikeEnglishText("你好"));
     EXPECT(!looksLikeEnglishText("Hello 中文"));
+
+    EXPECT(parseAnimekoEnglishAlias(
+               R"({"aliases":["葬送的芙莉莲","Frieren: Beyond Journey's End","Sousou no Frieren"]})") ==
+           "Frieren: Beyond Journey's End");
+    EXPECT(parseAnimekoEnglishAlias("{}").empty());
+
+    setUiLanguage(UiLanguage::English);
+    EXPECT(localizeAnimeTag("治愈") == "Healing");
+    EXPECT(localizeAnimeTag("漫画改") == "Manga Adaptation");
+    EXPECT(localizeAnimeTag("2023年10月") == "October 2023");
+    EXPECT(localizeAnimeTag("斋藤圭一郎") == "Keiichiro Saito");
+    EXPECT(localizeAnimeTag("MADHouse") == "MADHouse");
+    setUiLanguage(UiLanguage::ZhHant);
+    EXPECT(localizeAnimeTag("治愈") == "治癒");
+    setUiLanguage(UiLanguage::ZhHans);
+    EXPECT(localizeAnimeTag("治癒") == "治愈");
 }
 
 int main() {

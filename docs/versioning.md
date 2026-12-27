@@ -2,12 +2,12 @@
 
 ## 当前版本
 
-- 版本：**0.16.1**
+- 版本：**0.16.2**
 - 作者：**Kazumi contributors / Animeko contributors / PhoenixKawasaki**
 - 标题：**KazumiNX**
-- 定义源：`CMakeLists.txt` 的 `project(KazumiNX VERSION 0.16.1 ...)`
+- 定义源：`CMakeLists.txt` 的 `project(KazumiNX VERSION 0.16.2 ...)`
 - 显示版本：`KAZUMI_DISPLAY_VERSION = ${PROJECT_VERSION}`，不带 alpha/dev 后缀。
-- NACP：`nacptool --create KazumiNX "Kazumi contributors / Animeko contributors / PhoenixKawasaki" 0.16.1`。
+- NACP：`nacptool --create KazumiNX "Kazumi contributors / Animeko contributors / PhoenixKawasaki" 0.16.2`。
 - Sphaira / hbmenu 读取 NRO 资产内嵌 NACP，可看到标题、版本、作者；“关于 KazumiNX”同样使用 `KAZUMI_VERSION`。
 
 ## 0.x.x 规范
@@ -24,6 +24,7 @@
 
 | 版本 | 已完成的主要交付 |
 |---|---|
+| 0.16.2 | PATCH：封面番剧标题主动取英文别名并按 Bangumi ID 去重、缓存、异步刷新，所有封面/列表/详情复用；详情 Tags 随语言转换，English 常用分类翻译、未知中文专有名词不再显示；相关条目改为与时间表相同的横向封面卡片；侧栏方形区域 56→64px、图标 40→36px、侧栏 80→88px，5 列阈值 1255→1263。 |
 | 0.16.1 | PATCH：按用户澄清改为语言自动锚定。删除番剧标题手动三语切换及持久化字段，番剧标题（详情、卡片、列表）自动跟随应用语言；移除“英文字幕”手动开关，English 模式只显示 AnikotoTV 英文源并自动挂载验证过的 VTT，中简/繁中模式不再列出英文源；弹幕按界面语言处理（English 仅保留英文条目，繁體中文转繁）；侧栏图标 30→40；加载 OSD 百分比字体 26→22、网速字体 12→20，保持百分比比网速大一号。 |
 | 0.16.0 | MINOR：番剧详情标题加入中简/中繁/English 切换（独立于界面语言、持久化、English 使用可用英文元数据或英文源匹配标题，取不到保留原标题）；删除简介、制作信息、角色声优、评论模块及其加载；主页侧栏改为 Kazumi 图标（home/timeline/search/favorite/settings）无文字、56×56 方形、宽 80px，内容边距更紧凑，海报卡片放大到 215×346 并调整 5 列阈值；加载 OSD 方形缩到 60%、其余居中 OSD 提示缩到 80%；回退/后退时定位箭头向左，拖动定位徽标按实际方向显示 ←/→/↔。 |
 | 0.15.1 | PATCH：补齐全局界面语言切换。主界面顶栏 Tab 标题、Borealis 底部按键提示/对话框内置提示、应用注册的按键提示与 Emoji 测试按钮都随应用语言变化；修正 `en-US` 框架提示资源（此前误放中文且缺键），新增完整 `zh-Hans`/`zh-Hant` 提示资源；运行时重载 Borealis 翻译，系统语言为中文时切到 English 也不再残留中文控件文案。 |

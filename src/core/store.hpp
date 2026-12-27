@@ -93,6 +93,10 @@ public:
     void setCoverCacheSizeMb(int megabytes);
     [[nodiscard]] std::string uiLanguageCode() const;
     void setUiLanguageCode(const std::string& code);
+    // Cache of English anime titles fetched from metadata sources, keyed by
+    // Bangumi subject id. Display-only; source search still uses original names.
+    [[nodiscard]] std::string englishTitle(int bgmId) const;
+    void setEnglishTitle(int bgmId, const std::string& title);
 
     // Bangumi personal-access-token authorization (local only).
     [[nodiscard]] std::string bangumiAccessToken() const;
@@ -114,6 +118,7 @@ private:
     std::map<int, long long> favoriteRemovedAt_;
     std::vector<HistoryEntry> history_;
     std::map<int, std::string> preferredRules_;
+    std::map<int, std::string> englishTitles_;
     std::vector<std::string> searchHistory_;
     PlayerPreferences playerPrefs_;
     SearchPreferences searchPrefs_;

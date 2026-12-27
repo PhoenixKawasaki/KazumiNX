@@ -3,6 +3,7 @@
 #include <string>
 
 #include "core/bangumi.hpp"
+#include "core/http.hpp"
 #include "core/i18n.hpp"
 
 namespace kazumi {
@@ -16,5 +17,16 @@ inline std::string displayAnimeTitle(const BangumiItem& item,
     return animeTitleForLanguage(item.displayName(), item.name, englishTitle,
                                  titleLanguageForUi(uiLanguage()));
 }
+
+// Extract the first English/Latin alias from Animeko's /v2/subjects/<id>
+// metadata. Used to give cover cards the same English title as the detail.
+std::string parseAnimekoEnglishAlias(const std::string& jsonText);
+std::string fetchAnimekoEnglishTitle(IHttpClient& http, int subjectId,
+                                     std::string* error = nullptr);
+
+// Translate a Bangumi subject tag for the current interface language. Common
+// genre/category tags are mapped to English; Trad Chinese converts all text;
+// proper names/studio names that have no localized form are preserved.
+std::string localizeAnimeTag(const std::string& tag);
 
 }  // namespace kazumi

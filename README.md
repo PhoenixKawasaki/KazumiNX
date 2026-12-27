@@ -11,9 +11,9 @@ KazumiNX is a Nintendo Switch homebrew anime browser and video player inspired b
 - Touch-friendly player controls: brightness and volume edge swipes, scrub preview, long-press 2x playback and touch exit. The loading OSD is a compact 134px square (60% of the previous size) with only percentage and speed; the percentage text is smaller and the speed line is larger but one size below it. Other transient OSD notices are scaled to 80%. Backward seeks show a left-pointing arrow.
 - XVideos-style square buffering OSD: the whole neutral translucent square fills from the bottom with the cache-buffering percentage; the completed part is denser, and the box shows only the percentage and live transfer rate.
 - Built-in interface languages: Simplified Chinese, Traditional Chinese and English, selectable in **My > Appearance** and saved on the console. Top navigation tabs, footer button hints, dialogs, keyboard prompts and player status follow the selected language immediately, independently of the console's system language.
-- Anime titles in cards, lists and detail pages follow the interface language automatically; there is no separate title-language switch. English prefers available English metadata or the matched English-source title and falls back to the original title when none is available.
-- A compact icon-only home rail uses Kazumi-style home, timeline, search, favorite and settings icons in square 56px tiles. The freed space is used for larger 215×346 anime cards with tighter page margins.
-- Focused anime detail pages: Synopsis, Production Info, Characters & Cast and Comments sections were removed; tags, source/episode selection and Related Entries remain.
+- Anime titles on every cover, list and detail page follow the interface language automatically; there is no separate title-language switch. English mode resolves English aliases from Animeko metadata by Bangumi ID, caches them locally, and updates every matching cover in place. It falls back to the matched English-source title or the original title when no alias is available. Subject tags also follow the interface language; common genres and labels are translated for English, while untranslatable Chinese proper names are omitted from the English tag list.
+- A compact icon-only home rail uses Kazumi-style home, timeline, search, favorite and settings icons. Each square tile is 64px with a 36px icon in an 88px rail; the freed space is used for larger 215×346 anime cards with tighter page margins.
+- Focused anime detail pages: Synopsis, Production Info, Characters & Cast and Comments sections were removed; tags, source/episode selection and Related Entries remain. Related entries use the same horizontal cover cards as the seasonal timeline.
 - Native English-softsub source: AnikotoTV is searched independently and only sub routes whose MegaPlay caption list contains an English track are accepted. English VTT files are downloaded, validated and cached before playback; episodes without English captions are rejected instead of silently starting without subtitles. In English mode this is the only selectable playback source and verified subtitles attach automatically. English mode also filters danmaku to English-only entries; Chinese mode uses only Chinese-oriented rules and converts Traditional UI danmaku to Traditional Chinese.
 - Remote video-source rule management: online KazumiRules updates, SD-card import and direct URL import.
 - Configurable in-memory cover cache: Off, 20, 50, 100 or 200 MB.
@@ -54,7 +54,7 @@ The release NRO is written to `build-switch/KazumiNX.nro`.
 With GitHub credentials available to Git Credential Manager:
 
 ```powershell
-pwsh scripts/publish_github_release.ps1 -Version 0.16.1
+pwsh scripts/publish_github_release.ps1 -Version 0.16.2
 ```
 
 The script uploads or replaces only **KazumiNX.nro** (no version number in the asset filename) on the release. It does not submit source files or upload a locally built source archive. GitHub automatically generates the **Source code (zip)** and **Source code (tar.gz)** archives from the release tag. Keep the tagged commit in sync with the source you want GitHub to archive. The repository README is maintained in English.
