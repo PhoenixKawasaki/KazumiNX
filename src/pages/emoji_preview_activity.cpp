@@ -179,7 +179,7 @@ brls::View* EmojiPreviewActivity::createContentView() {
         button->setId("emoji-lab-button");
         button->setWidth(760.0f);
         button->setMarginTop(5.0f);
-        button->setText("原生按钮：全局彩色 😁🎉🚀");
+    button->setText(uiText("原生按钮：全局彩色 😁🎉🚀"));
         root->addView(button);
     }
 

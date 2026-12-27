@@ -16,6 +16,7 @@
 #include "core/image_accel.hpp"
 #include "core/store.hpp"
 #include "core/i18n.hpp"
+#include <borealis/core/i18n.hpp>
 #include "core/timeline_filter.hpp"
 #include "core/ui_layout.hpp"
 #include "core/ui_material.hpp"
@@ -468,11 +469,11 @@ brls::View* MainActivity::createContentView() {
         startFavorites = true;
     }
 #endif
-    tabs->addTab("推荐", [this]() { return buildTrendingTab(); });
-    tabs->addTab("时间表", [this]() { return buildCalendarTab(); });
-    tabs->addTab("搜索", [this, initialSearch]() { return buildSearchTab(initialSearch); });
-    tabs->addTab("追番", [this]() { return buildFavoritesTab(); });
-    tabs->addTab("我的", [this]() { return buildProfileTab(); });
+    tabs->addTab(uiText("推荐"), [this]() { return buildTrendingTab(); });
+    tabs->addTab(uiText("时间表"), [this]() { return buildCalendarTab(); });
+    tabs->addTab(uiText("搜索"), [this, initialSearch]() { return buildSearchTab(initialSearch); });
+    tabs->addTab(uiText("追番"), [this]() { return buildFavoritesTab(); });
+    tabs->addTab(uiText("我的"), [this]() { return buildProfileTab(); });
     sidebar->getItem(0)->getParent()->setPadding(30, 24, 30, 24);
     constexpr int tabCount = 5;
     for (int i = 0; i < tabCount; ++i) {
@@ -481,11 +482,11 @@ brls::View* MainActivity::createContentView() {
             activeTab_ = i;
         });
     }
-    tabs->registerAction("上一栏", brls::BUTTON_LB, [this, tabs](brls::View*) {
+    tabs->registerAction(uiText("上一栏"), brls::BUTTON_LB, [this, tabs](brls::View*) {
         tabs->focusTab((activeTab_ + tabCount - 1) % tabCount);
         return true;
     });
-    tabs->registerAction("下一栏", brls::BUTTON_RB, [this, tabs](brls::View*) {
+    tabs->registerAction(uiText("下一栏"), brls::BUTTON_RB, [this, tabs](brls::View*) {
         tabs->focusTab((activeTab_ + 1) % tabCount);
         return true;
     });
@@ -665,12 +666,12 @@ brls::View* MainActivity::buildTrendingTab() {
     trendingStatusLabel_->setText("正在从 Bangumi 获取热门趋势...");
     trendingStatusLabel_->setId("trending-status");
     root->addView(trendingStatusLabel_);
-    scroll->registerAction("Load more", brls::BUTTON_LSB, [this](brls::View*) {
+    scroll->registerAction(uiText("加载更多"), brls::BUTTON_LSB, [this](brls::View*) {
         if (trendingLoading_ || !trendingHasMore_) return false;
         refreshTrending(true);
         return true;
     }, true);
-    scroll->registerAction("Back to top", brls::BUTTON_RSB, [this](brls::View*) {
+    scroll->registerAction(uiText("回到顶部"), brls::BUTTON_RSB, [this](brls::View*) {
         if (!trendingScroll_ || !trendingListBox_) return false;
         trendingScroll_->setContentOffsetY(0.0f, false);
         brls::View* firstCard = nullptr;
@@ -1333,6 +1334,7 @@ brls::View* MainActivity::buildProfileTab() {
         [this]() {
             const UiLanguage next = nextUiLanguage(uiLanguage());
             setUiLanguage(next);
+            brls::loadTranslationsForLocale(uiLanguageBorealisLocale(next));
             LocalStore::instance().setUiLanguageCode(uiLanguageCode(next));
             brls::Logger::info("Interface language {}", uiLanguageCode(next));
             brls::sync([this]() { rebuildForTheme("language-toggle"); });

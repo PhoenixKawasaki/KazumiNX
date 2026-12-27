@@ -80,6 +80,10 @@ int main(int /*argc*/, char* /*argv*/[]) {
         curl_global_cleanup();
         return EXIT_FAILURE;
     }
+    // Application::init() loads the console/system locale. Override it with
+    // the saved in-app language so framework hints and dialogs follow the same
+    // language as the rest of the interface from the first frame.
+    brls::loadTranslationsForLocale(kazumi::uiLanguageBorealisLocale(kazumi::uiLanguage()));
     brls::Application::getPlatform()->exitToHomeMode(true);
     brls::Application::createWindow("KazumiNX");
     brls::Logger::info("[KazumiNX] window created");

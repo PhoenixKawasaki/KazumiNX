@@ -10,7 +10,7 @@ KazumiNX is a Nintendo Switch homebrew anime browser and video player inspired b
 - Bangumi personal access token authorization; account data stays on your console.
 - Touch-friendly player controls: brightness and volume edge swipes, scrub preview, long-press 2x playback, touch exit and a compact OSD with buffering speed and progress feedback.
 - XVideos-style square buffering OSD: the whole neutral translucent square fills from the bottom with the cache-buffering percentage; the completed part is denser, and the box shows only the percentage and live transfer rate.
-- Built-in interface languages: Simplified Chinese, Traditional Chinese and English, selectable in **My > Appearance** and saved on the console.
+- Built-in interface languages: Simplified Chinese, Traditional Chinese and English, selectable in **My > Appearance** and saved on the console. Top navigation tabs, footer button hints, dialogs, keyboard prompts and player status follow the selected language immediately, independently of the console's system language.
 - Native English-softsub source: AnikotoTV is searched independently and only sub routes whose MegaPlay caption list contains an English track are accepted. English VTT files are downloaded, validated and cached before playback; episodes without English captions are rejected instead of silently starting without subtitles.
 - Remote video-source rule management: online KazumiRules updates, SD-card import and direct URL import.
 - Configurable in-memory cover cache: Off, 20, 50, 100 or 200 MB.
@@ -50,7 +50,7 @@ The release NRO is written to `build-switch/KazumiNX.nro`.
 With GitHub credentials available to Git Credential Manager:
 
 ```powershell
-pwsh scripts/publish_github_release.ps1 -Version 0.15.0
+pwsh scripts/publish_github_release.ps1 -Version 0.15.1
 ```
 
 The script uploads or replaces only **KazumiNX.nro** (no version number in the asset filename) on the release. It does not submit source files or upload a locally built source archive. GitHub automatically generates the **Source code (zip)** and **Source code (tar.gz)** archives from the release tag. Keep the tagged commit in sync with the source you want GitHub to archive. The repository README is maintained in English.

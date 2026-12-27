@@ -168,7 +168,7 @@ brls::View* DetailActivity::createContentView() {
     scroll->setWidthPercentage(100);
     scroll->setHeightPercentage(100);
     scroll->setScrollingBehavior(brls::ScrollingBehavior::CENTERED);
-    scroll->registerAction("切换选集视图", brls::BUTTON_RSB, [this](brls::View*) {
+    scroll->registerAction(uiText("切换选集视图"), brls::BUTTON_RSB, [this](brls::View*) {
         episodeListView_ = !episodeListView_;
         brls::Logger::info("Episode view mode {}", episodeListView_ ? "list" : "grid");
         if (statusLabel_) {

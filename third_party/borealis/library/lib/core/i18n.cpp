@@ -113,11 +113,19 @@ static void loadLocale(std::string locale, nlohmann::json* target)
 
 void loadTranslations()
 {
-    loadLocale(LOCALE_DEFAULT, &defaultLocale);
+    loadTranslationsForLocale(Application::getLocale());
+}
 
-    std::string currentLocaleName = Application::getLocale();
-    if (currentLocaleName != LOCALE_DEFAULT)
-        loadLocale(currentLocaleName, &currentLocale);
+void loadTranslationsForLocale(const std::string& locale)
+{
+    // Rebuild both maps: a language switch must not retain strings from the
+    // previous fallback or system locale.
+    defaultLocale = nlohmann::json::object();
+    currentLocale = nlohmann::json::object();
+
+    loadLocale(LOCALE_DEFAULT, &defaultLocale);
+    if (locale != LOCALE_DEFAULT)
+        loadLocale(locale, &currentLocale);
 }
 
 namespace internal

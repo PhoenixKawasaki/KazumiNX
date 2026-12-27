@@ -13,6 +13,8 @@ void setUiLanguage(UiLanguage language);
 UiLanguage nextUiLanguage(UiLanguage language);
 const char* uiLanguageCode(UiLanguage language);
 const char* uiLanguageName(UiLanguage language);
+// Locale directory name used by Borealis's built-in hints/dialogs.
+const char* uiLanguageBorealisLocale(UiLanguage language);
 UiLanguage uiLanguageFromCode(std::string_view code);
 
 // Exact built-in UI text translation. Dynamic strings use uiFormat() with a

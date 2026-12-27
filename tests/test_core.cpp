@@ -2076,12 +2076,14 @@ void testUiLanguagesAndPersistence() {
     setUiLanguage(UiLanguage::ZhHans);
     EXPECT(uiLanguage() == UiLanguage::ZhHans);
     EXPECT(uiLanguageName(uiLanguage()) == std::string("简体中文"));
+    EXPECT(std::string(uiLanguageBorealisLocale(UiLanguage::ZhHans)) == "zh-Hans");
     EXPECT(uiText("外观") == "外观");
     EXPECT(uiText("Anime title 进击的巨人") == "Anime title 进击的巨人");
 
     setUiLanguage(nextUiLanguage(UiLanguage::ZhHans));
     EXPECT(uiLanguage() == UiLanguage::ZhHant);
     EXPECT(uiLanguageCode(uiLanguage()) == std::string("zh-Hant"));
+    EXPECT(std::string(uiLanguageBorealisLocale(UiLanguage::ZhHant)) == "zh-Hant");
     EXPECT(uiText("外观") == "外觀");
     EXPECT(uiText("分类：{0}").rfind("分類：", 0) == 0);
     EXPECT(uiFormat("分类：{0}", {"在看"}) == "分類：在看");
@@ -2090,7 +2092,12 @@ void testUiLanguagesAndPersistence() {
     setUiLanguage(nextUiLanguage(UiLanguage::ZhHant));
     EXPECT(uiLanguage() == UiLanguage::English);
     EXPECT(uiLanguageCode(uiLanguage()) == std::string("en"));
+    EXPECT(std::string(uiLanguageBorealisLocale(UiLanguage::English)) == "en-US");
     EXPECT(uiText("外观") == "Appearance");
+    EXPECT(uiText("推荐") == "Recommended");
+    EXPECT(uiText("回到顶部") == "Back to top");
+    EXPECT(uiText("音量 +") == "Volume +");
+    EXPECT(uiText("弹幕速度") == "Danmaku speed");
     EXPECT(uiText("界面语言：{0}") == "Interface language: {0}");
     EXPECT(uiFormat("界面语言：{0}", {"English"}) == "Interface language: English");
     EXPECT(uiFormat("分类：{0}", {"在看"}) == "Collection: 在看");

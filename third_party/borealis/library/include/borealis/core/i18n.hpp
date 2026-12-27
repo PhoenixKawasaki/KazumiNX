@@ -85,6 +85,11 @@ std::string getStr(std::string stringName, Args&&... args)
  */
 void loadTranslations();
 
+/// Loads framework translations for an explicit locale at runtime. Used when
+/// the application language differs from the system language, or when the
+/// user changes the in-app language without restarting.
+void loadTranslationsForLocale(const std::string& locale);
+
 inline namespace literals
 {
     /**

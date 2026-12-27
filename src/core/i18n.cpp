@@ -77,6 +77,14 @@ const char* uiLanguageName(UiLanguage language) {
     }
 }
 
+const char* uiLanguageBorealisLocale(UiLanguage language) {
+    switch (language) {
+        case UiLanguage::ZhHant: return "zh-Hant";
+        case UiLanguage::English: return "en-US";
+        default: return "zh-Hans";
+    }
+}
+
 UiLanguage uiLanguageFromCode(std::string_view code) {
     if (code == "en" || code == "en-US" || code == "en-GB") return UiLanguage::English;
     if (code == "zh-Hant" || code == "zh-TW" || code == "zh-HK" ||

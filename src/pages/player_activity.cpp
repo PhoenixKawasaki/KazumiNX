@@ -691,16 +691,16 @@ void PlayerActivity::onContentAvailable() {
     lastActiveReportMs_ = nowMs();
     reportUserActiveForVideo();
 
-    root->registerAction("暂停/继续", brls::BUTTON_A, [this](brls::View*) {
+    root->registerAction(uiText("暂停/继续"), brls::BUTTON_A, [this](brls::View*) {
         MpvCore::instance().togglePause();
         touchOsd();
         return true;
     });
-    root->registerAction("返回", brls::BUTTON_B, [this](brls::View*) {
+    root->registerAction(uiText("返回"), brls::BUTTON_B, [this](brls::View*) {
         armOrConfirmBack();
         return true;
     });
-    root->registerAction("弹幕开关", brls::BUTTON_X, [this](brls::View*) {
+    root->registerAction(uiText("弹幕开关"), brls::BUTTON_X, [this](brls::View*) {
         if (videoView_) {
             videoView_->danmaku().setEnabled(!videoView_->danmaku().enabled());
         }
@@ -717,7 +717,7 @@ void PlayerActivity::onContentAvailable() {
         }
         return true;
     });
-    root->registerAction("静音", brls::BUTTON_RSB, [this](brls::View*) {
+    root->registerAction(uiText("静音"), brls::BUTTON_RSB, [this](brls::View*) {
         MpvCore::instance().toggleMute();
         const auto st = MpvCore::instance().stats();
         volumeNoticeUntilMs_ = nowMs() + 1500.0;
@@ -729,7 +729,7 @@ void PlayerActivity::onContentAvailable() {
         updateOsd();
         return true;
     });
-    root->registerAction("弹幕透明度", brls::BUTTON_LSB, [this](brls::View*) {
+    root->registerAction(uiText("弹幕透明度"), brls::BUTTON_LSB, [this](brls::View*) {
         danmakuOpacityIndex_ = (danmakuOpacityIndex_ + 1) % 3;
         const double opacity = danmakuOpacityForIndex(danmakuOpacityIndex_);
         if (videoView_) videoView_->danmaku().setOpacity(static_cast<float>(opacity));
@@ -741,27 +741,27 @@ void PlayerActivity::onContentAvailable() {
         return true;
     });
     // L/R: fixed one-shot ±5 seconds (no long-press drag).
-    root->registerAction("后退5秒 (L)", brls::BUTTON_LB, [this](brls::View*) {
+    root->registerAction(uiText("后退5秒 (L)"), brls::BUTTON_LB, [this](brls::View*) {
         handleSeekInput(-5.0);
         return true;
     });
-    root->registerAction("前进5秒 (R)", brls::BUTTON_RB, [this](brls::View*) {
+    root->registerAction(uiText("前进5秒 (R)"), brls::BUTTON_RB, [this](brls::View*) {
         handleSeekInput(5.0);
         return true;
     });
     // ZL/ZR are deliberately consumed with no seeking action.
-    root->registerAction("禁用 ZL", brls::BUTTON_LT, [](brls::View*) { return true; });
-    root->registerAction("禁用 ZR", brls::BUTTON_RT, [](brls::View*) { return true; });
+    root->registerAction(uiText("禁用 ZL"), brls::BUTTON_LT, [](brls::View*) { return true; });
+    root->registerAction(uiText("禁用 ZR"), brls::BUTTON_RT, [](brls::View*) { return true; });
     // Left/right D-pad: press-and-hold drag; a short tap does not seek.
-    root->registerAction("长按拖动快退", brls::BUTTON_NAV_LEFT, [this](brls::View*) {
+    root->registerAction(uiText("长按拖动快退"), brls::BUTTON_NAV_LEFT, [this](brls::View*) {
         beginDpadSeek(-1);
         return true;
     }, false, true);
-    root->registerAction("长按拖动快进", brls::BUTTON_NAV_RIGHT, [this](brls::View*) {
+    root->registerAction(uiText("长按拖动快进"), brls::BUTTON_NAV_RIGHT, [this](brls::View*) {
         beginDpadSeek(1);
         return true;
     }, false, true);
-    root->registerAction("Volume +", brls::BUTTON_NAV_UP, [this](brls::View*) {
+    root->registerAction(uiText("音量 +"), brls::BUTTON_NAV_UP, [this](brls::View*) {
         MpvCore::instance().adjustVolume(5.0);
         const auto st = MpvCore::instance().stats();
         volumeNoticeUntilMs_ = nowMs() + 1500.0;
@@ -773,7 +773,7 @@ void PlayerActivity::onContentAvailable() {
         updateOsd();
         return true;
     }, false, true);
-    root->registerAction("Volume -", brls::BUTTON_NAV_DOWN, [this](brls::View*) {
+    root->registerAction(uiText("音量 -"), brls::BUTTON_NAV_DOWN, [this](brls::View*) {
         MpvCore::instance().adjustVolume(-5.0);
         const auto st = MpvCore::instance().stats();
         volumeNoticeUntilMs_ = nowMs() + 1500.0;
@@ -785,7 +785,7 @@ void PlayerActivity::onContentAvailable() {
         updateOsd();
         return true;
     }, false, true);
-    root->registerAction("Danmaku speed", brls::BUTTON_START, [this](brls::View*) {
+    root->registerAction(uiText("弹幕速度"), brls::BUTTON_START, [this](brls::View*) {
         danmakuSpeedIndex_ = (danmakuSpeedIndex_ + 1) % 3;
         const double speed = danmakuSpeedForIndex(danmakuSpeedIndex_);
         if (videoView_) videoView_->danmaku().setSpeedScale(static_cast<float>(speed));
@@ -796,7 +796,7 @@ void PlayerActivity::onContentAvailable() {
         updateOsd();
         return true;
     });
-    root->registerAction("Danmaku font", brls::BUTTON_BACK, [this](brls::View*) {
+    root->registerAction(uiText("弹幕字号"), brls::BUTTON_BACK, [this](brls::View*) {
         danmakuFontIndex_ = (danmakuFontIndex_ + 1) % 3;
         const double scale = danmakuFontScaleForIndex(danmakuFontIndex_);
         if (videoView_) videoView_->danmaku().setFontScale(static_cast<float>(scale));

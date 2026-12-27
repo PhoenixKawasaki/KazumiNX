@@ -2,12 +2,12 @@
 
 ## 当前版本
 
-- 版本：**0.15.0**
+- 版本：**0.15.1**
 - 作者：**Kazumi contributors / Animeko contributors / PhoenixKawasaki**
 - 标题：**KazumiNX**
-- 定义源：`CMakeLists.txt` 的 `project(KazumiNX VERSION 0.15.0 ...)`
+- 定义源：`CMakeLists.txt` 的 `project(KazumiNX VERSION 0.15.1 ...)`
 - 显示版本：`KAZUMI_DISPLAY_VERSION = ${PROJECT_VERSION}`，不带 alpha/dev 后缀。
-- NACP：`nacptool --create KazumiNX "Kazumi contributors / Animeko contributors / PhoenixKawasaki" 0.15.0`。
+- NACP：`nacptool --create KazumiNX "Kazumi contributors / Animeko contributors / PhoenixKawasaki" 0.15.1`。
 - Sphaira / hbmenu 读取 NRO 资产内嵌 NACP，可看到标题、版本、作者；“关于 KazumiNX”同样使用 `KAZUMI_VERSION`。
 
 ## 0.x.x 规范
@@ -24,6 +24,7 @@
 
 | 版本 | 已完成的主要交付 |
 |---|---|
+| 0.15.1 | PATCH：补齐全局界面语言切换。主界面顶栏 Tab 标题、Borealis 底部按键提示/对话框内置提示、应用注册的按键提示与 Emoji 测试按钮都随应用语言变化；修正 `en-US` 框架提示资源（此前误放中文且缺键），新增完整 `zh-Hans`/`zh-Hant` 提示资源；运行时重载 Borealis 翻译，系统语言为中文时切到 English 也不再残留中文控件文案。 |
 | 0.15.0 | MINOR：加载OSD改为XVideos网页播放器式方形自底向上填充（已完成下部高透明度、未完成上部低透明度、方框内仅百分比/实时网速，无标题）；新增原生 AnikotoTV 英文软字幕源（独立搜索/选集/sub线路，MegaPlay AES-256-CBC 取流，逐集验证 English VTT、缓存并在播放器中自动加载，缺少英语字幕即拒绝播放）；内置简体中文/繁體中文/English 三语言，设置中可切换并持久化，English 界面仅显示英文源；新增英文字幕开关；补充主机测试、源码翻译表与发布说明。 |
 | 0.4.0 | 基础四栏/搜索/详情/主题/设置等既有基线（此前长期标为0.4.0-alpha.1） |
 | 0.5.0 | 搜索三行C1紧凑卡、刷新/加载更多显式按钮；随后按反馈把加载更多移到番剧卡下方（属该波次收口） |
