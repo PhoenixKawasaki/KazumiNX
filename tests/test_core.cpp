@@ -2183,10 +2183,16 @@ void testUiLanguagesAndPersistence() {
     EXPECT(localizeAnimeTag("2023年10月") == "October 2023");
     EXPECT(localizeAnimeTag("斋藤圭一郎") == "Keiichiro Saito");
     EXPECT(localizeAnimeTag("MADHouse") == "MADHouse");
+    EXPECT(localizeAnimeRelation("续集") == "Sequel");
+    EXPECT(localizeAnimeRelation("衍生") == "Spin-off");
+    EXPECT(localizeAnimeRelation("联动") == "Crossover");
+    EXPECT(localizeAnimeRelation("某个未知中文关系") == "Related");
     setUiLanguage(UiLanguage::ZhHant);
     EXPECT(localizeAnimeTag("治愈") == "治癒");
+    EXPECT(localizeAnimeRelation("续集") == "續集");
     setUiLanguage(UiLanguage::ZhHans);
     EXPECT(localizeAnimeTag("治癒") == "治愈");
+    EXPECT(localizeAnimeRelation("續集") == "续集");
 }
 
 int main() {

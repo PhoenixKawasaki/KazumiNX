@@ -557,7 +557,7 @@ void DetailActivity::loadSubjectRelations() {
                 const auto& relation = res.items[i];
                 const BangumiItem related = relation.item;
                 auto* card = makeAnimeHistoryCard(
-                    related, localizeAnimeTag(relation.relation), alive, [related]() {
+                    related, localizeAnimeRelation(relation.relation), alive, [related]() {
                     brls::Logger::info("Detail relation tile opened subject={}", related.id);
                     brls::Application::pushActivity(new DetailActivity(related));
                 });

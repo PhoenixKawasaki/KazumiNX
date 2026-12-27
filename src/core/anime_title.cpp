@@ -174,6 +174,7 @@ const std::unordered_map<std::string, std::string>& englishTagMap() {
         {"奇幻", "Fantasy"},
         {"续集", "Sequel"},
         {"续作", "Sequel"},
+        {"续篇", "Sequel"},
         {"前传", "Prequel"},
         {"前作", "Prequel"},
         {"番外篇", "Side Story"},
@@ -182,6 +183,12 @@ const std::unordered_map<std::string, std::string>& englishTagMap() {
         {"同一系列", "Same Series"},
         {"关联", "Related"},
         {"相关", "Related"},
+        {"本篇", "Main Story"},
+        {"衍生", "Spin-off"},
+        {"外传", "Spin-off"},
+        {"联动", "Crossover"},
+        {"客串", "Cameo"},
+        {"特别篇", "Special"},
         {"京都动画", "Kyoto Animation"},
         {"骨头社", "Bones"},
         {"飞碟社", "ufotable"},
@@ -262,6 +269,15 @@ std::string localizeAnimeTag(const std::string& tag) {
     if (!date.empty()) return date;
     if (looksLikeEnglishText(tag)) return tag;
     return tag;
+}
+
+std::string localizeAnimeRelation(const std::string& relation) {
+    if (relation.empty()) return {};
+    const std::string localized = localizeAnimeTag(relation);
+    if (uiLanguage() == UiLanguage::English && !looksLikeEnglishText(localized)) {
+        return localizeAnimeTag("关联");
+    }
+    return localized;
 }
 
 }  // namespace kazumi

@@ -29,4 +29,9 @@ std::string fetchAnimekoEnglishTitle(IHttpClient& http, int subjectId,
 // proper names/studio names that have no localized form are preserved.
 std::string localizeAnimeTag(const std::string& tag);
 
+// Relation labels such as 续集/衍生/联动 follow the same UI language. English
+// never displays a Chinese relation label: an untranslated one becomes the
+// generic "Related".
+std::string localizeAnimeRelation(const std::string& relation);
+
 }  // namespace kazumi
