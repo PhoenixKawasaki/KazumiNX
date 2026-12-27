@@ -88,6 +88,9 @@ PlayerPreferences playerPrefsFromJson(const json& root) {
     if (j.contains("skipOutroSec") && j["skipOutroSec"].is_number()) {
         p.skipOutroSec = std::clamp(j["skipOutroSec"].get<double>(), 0.0, 600.0);
     }
+    if (j.contains("englishSubtitles") && j["englishSubtitles"].is_boolean()) {
+        p.englishSubtitles = j["englishSubtitles"].get<bool>();
+    }
     return p;
 }
 
@@ -170,7 +173,8 @@ void LocalStore::load() {
         searchHistory_.clear();
         playerPrefs_ = PlayerPreferences{};
         searchPrefs_ = SearchPreferences{};
-        coverCacheMb_ = 50;
+    coverCacheMb_ = 50;
+    uiLanguage_ = "zh-Hans";
         bangumiToken_.clear();
         bangumiUsername_.clear();
         bangumiUserId_ = 0;
@@ -232,11 +236,15 @@ void LocalStore::load() {
             bangumiUsername_ = root["bangumiUsername"].get<std::string>();
         if (root.contains("bangumiUserId") && root["bangumiUserId"].is_number_integer())
             bangumiUserId_ = root["bangumiUserId"].get<int>();
-        if (root.contains("coverCacheMb") && root["coverCacheMb"].is_number_integer()) {
+    if (root.contains("coverCacheMb") && root["coverCacheMb"].is_number_integer()) {
             const int mb = root["coverCacheMb"].get<int>();
             if (mb == 0 || mb == 20 || mb == 50 || mb == 100 || mb == 200)
-                coverCacheMb_ = mb;
-        }
+        coverCacheMb_ = mb;
+    }
+    if (root.contains("uiLanguage") && root["uiLanguage"].is_string()) {
+        const std::string code = root["uiLanguage"].get<std::string>();
+        if (code == "zh-Hans" || code == "zh-Hant" || code == "en") uiLanguage_ = code;
+    }
     } catch (...) {
     }
 }
@@ -277,6 +285,7 @@ std::string LocalStore::toJsonString() const {
         {"danmakuSourceMode", playerPrefs_.danmakuSourceMode},
         {"skipIntroSec", playerPrefs_.skipIntroSec},
         {"skipOutroSec", playerPrefs_.skipOutroSec},
+        {"englishSubtitles", playerPrefs_.englishSubtitles},
     };
     json searchPrefs = json{
         {"sort", searchPrefs_.sort},
@@ -293,7 +302,8 @@ std::string LocalStore::toJsonString() const {
                 {"favoriteUpdatedAt", favUpdated}, {"favoriteRemovedAt", favRemoved},
                 {"history", hist}, {"preferredRules", preferred},
                 {"searchHistory", searches}, {"playerPrefs", prefs},
-                {"searchPrefs", searchPrefs}, {"coverCacheMb", coverCacheMb_},
+           {"searchPrefs", searchPrefs}, {"coverCacheMb", coverCacheMb_},
+           {"uiLanguage", uiLanguage_},
                 {"bangumiToken", bangumiToken_},
                 {"bangumiUsername", bangumiUsername_}, {"bangumiUserId", bangumiUserId_}}.dump(2);
 }
@@ -311,7 +321,8 @@ bool LocalStore::loadFromJsonString(const std::string& text) {
         searchHistory_.clear();
         playerPrefs_ = PlayerPreferences{};
         searchPrefs_ = SearchPreferences{};
-        coverCacheMb_ = 50;
+    coverCacheMb_ = 50;
+    uiLanguage_ = "zh-Hans";
         bangumiToken_.clear();
         bangumiUsername_.clear();
         bangumiUserId_ = 0;
@@ -373,11 +384,15 @@ bool LocalStore::loadFromJsonString(const std::string& text) {
             bangumiUsername_ = root["bangumiUsername"].get<std::string>();
         if (root.contains("bangumiUserId") && root["bangumiUserId"].is_number_integer())
             bangumiUserId_ = root["bangumiUserId"].get<int>();
-        if (root.contains("coverCacheMb") && root["coverCacheMb"].is_number_integer()) {
+    if (root.contains("coverCacheMb") && root["coverCacheMb"].is_number_integer()) {
             const int mb = root["coverCacheMb"].get<int>();
             if (mb == 0 || mb == 20 || mb == 50 || mb == 100 || mb == 200)
-                coverCacheMb_ = mb;
-        }
+        coverCacheMb_ = mb;
+    }
+    if (root.contains("uiLanguage") && root["uiLanguage"].is_string()) {
+        const std::string code = root["uiLanguage"].get<std::string>();
+        if (code == "zh-Hans" || code == "zh-Hant" || code == "en") uiLanguage_ = code;
+    }
         loaded_ = true;
         return true;
     } catch (...) {
@@ -684,6 +699,20 @@ void LocalStore::setCoverCacheSizeMb(int megabytes) {
     {
         std::lock_guard<std::mutex> lk(mu_);
         coverCacheMb_ = megabytes;
+    }
+    save();
+}
+
+std::string LocalStore::uiLanguageCode() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return uiLanguage_;
+}
+
+void LocalStore::setUiLanguageCode(const std::string& code) {
+    if (code != "zh-Hans" && code != "zh-Hant" && code != "en") return;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        uiLanguage_ = code;
     }
     save();
 }

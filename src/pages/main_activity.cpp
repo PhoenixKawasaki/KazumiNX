@@ -15,6 +15,7 @@
 #include "core/ech_http_client.hpp"
 #include "core/image_accel.hpp"
 #include "core/store.hpp"
+#include "core/i18n.hpp"
 #include "core/timeline_filter.hpp"
 #include "core/ui_layout.hpp"
 #include "core/ui_material.hpp"
@@ -30,6 +31,7 @@
 #include "view/theme.hpp"
 #include "view/touch.hpp"
 #include "view/ui_dialogs.hpp"
+#include "view/localized_label.hpp"
 
 namespace kazumi {
 namespace {
@@ -40,21 +42,21 @@ const char* kPopularTags[] = {"热门番组", "日常", "原创", "校园", "搞
                               "治愈",   "异世界"};
 
 std::string ratingLabel(double score) {
-    if (score <= 0.0) return "暂无评分";
+    if (score <= 0.0) return uiText("暂无评分");
     char buf[32];
-    std::snprintf(buf, sizeof(buf), "评分 %.1f", score);
-    return buf;
+    std::snprintf(buf, sizeof(buf), "%.1f", score);
+    return uiFormat("评分 {0}", {buf});
 }
 
 void addPageHeading(brls::Box* root, const std::string& title, const std::string& eyebrow = {}) {
     if (!eyebrow.empty()) {
-        auto* small = new brls::Label();
+        auto* small = new LocalizedLabel();
         small->setFontSize(typography::kLabelMedium);
         small->setTextColor(secondaryTextColor());
         small->setText(eyebrow);
         root->addView(small);
     }
-    auto* heading = new brls::Label();
+    auto* heading = new LocalizedLabel();
     heading->setFontSize(typography::kHeadlineLarge);
     heading->setMarginTop(eyebrow.empty() ? 0 : 2);
     heading->setMarginBottom(6);
@@ -67,7 +69,7 @@ brls::Box* makePageHeadingRow(const std::string& title) {
     auto* row = new brls::Box(brls::Axis::ROW);
     row->setAlignItems(brls::AlignItems::CENTER);
     row->setMarginBottom(6);
-    auto* heading = new brls::Label();
+    auto* heading = new LocalizedLabel();
     heading->setFontSize(typography::kHeadlineLarge);
     heading->setTextColor(primaryTextColor());
     heading->setGrow(1.0f);
@@ -110,7 +112,7 @@ brls::Box* makeHeaderAction(const std::string& id, const std::string& text, unsi
     iconLabel->setMarginRight(material::headerActionIconGap);
     iconLabel->setTextColor(foreground);
     button->addView(iconLabel);
-    auto* label = new brls::Label();
+    auto* label = new LocalizedLabel();
     label->setFontSize(material::headerActionFontSize);
     label->setTextColor(foreground);
     label->setText(text);
@@ -124,7 +126,7 @@ brls::Box* makeHeaderAction(const std::string& id, const std::string& text, unsi
 }
 
 brls::Label* makeSectionHeading(const char* title) {
-    auto* label = new brls::Label();
+    auto* label = new LocalizedLabel();
     label->setFontSize(typography::kBodyLarge);
     label->setMarginTop(8);
     label->setMarginBottom(6);
@@ -147,8 +149,8 @@ int todayWeekdayIndex() {
 
 std::string weekdayLabel(int day) {
     static const char* kNames[7] = {"周一", "周二", "周三", "周四", "周五", "周六", "周日"};
-    if (day == todayWeekdayIndex()) return "今天";
-    return kNames[day % 7];
+    if (day == todayWeekdayIndex()) return uiText("今天");
+    return uiText(kNames[day % 7]);
 }
 
 brls::View* makeSuggestionChip(const std::string& word, std::function<void()> onClick) {
@@ -164,7 +166,7 @@ brls::View* makeSuggestionChip(const std::string& word, std::function<void()> on
     chip->setBorderThickness(1.0f);
     chip->setFocusable(true);
     chip->setHideHighlightBackground(true);
-    auto* lbl = new brls::Label();
+    auto* lbl = new LocalizedLabel();
     lbl->setFontSize(material::optionChipFontSize);
     lbl->setTextColor(primaryTextColor());
     lbl->setText(word);
@@ -210,7 +212,7 @@ brls::View* makeRowButton(const std::string& title, const std::string& subtitle,
     auto* textCol = new brls::Box();
     textCol->setAxis(brls::Axis::COLUMN);
     textCol->setGrow(1.0f);
-    auto* t = new brls::Label();
+    auto* t = new LocalizedLabel();
     if (outTitle) *outTitle = t;
     t->setFontSize(material::rowTitleFontSize);
     t->setTextColor(primaryTextColor());
@@ -218,7 +220,7 @@ brls::View* makeRowButton(const std::string& title, const std::string& subtitle,
     textCol->addView(t);
 
     if (!subtitle.empty()) {
-        auto* s = new brls::Label();
+        auto* s = new LocalizedLabel();
         s->setFontSize(material::rowSubtitleFontSize);
         s->setMarginTop(material::rowSubtitleGap);
         s->setTextColor(secondaryTextColor());
@@ -354,13 +356,13 @@ brls::View* makeBangumiCard(const BangumiItem& item, const std::string& subtitle
     info->setAxis(brls::Axis::COLUMN);
     info->setGrow(1.0f);
 
-    auto* t = new brls::Label();
+    auto* t = new LocalizedLabel();
     t->setFontSize(material::historyTitleFontSize);
     t->setTextColor(primaryTextColor());
     t->setText(item.displayName());
     info->addView(t);
 
-    auto* s = new brls::Label();
+    auto* s = new LocalizedLabel();
     s->setFontSize(typography::kLabelMedium);
     s->setMarginTop(5);
     s->setTextColor(secondaryTextColor());
@@ -414,14 +416,14 @@ brls::View* makePosterCard(const BangumiItem& item,
 #else
     (void)alive;  // 封面关闭时无需生命周期令牌
 #endif
-    auto* title = new brls::Label();
+    auto* title = new LocalizedLabel();
     title->setFontSize(material::posterTitleFontSize);
     title->setSingleLine(true);
     title->setTextColor(primaryTextColor());
     title->setText(item.displayName());
     title->setMarginTop(7);
     card->addView(title);
-    auto* meta = new brls::Label();
+    auto* meta = new LocalizedLabel();
     meta->setFontSize(material::posterRatingFontSize);
     meta->setTextColor(secondaryTextColor());
     meta->setText(ratingLabel(item.ratingScore));
@@ -582,7 +584,7 @@ brls::View* MainActivity::buildCalendarTab() {
     root->addView(calendarDayBar_);
     renderCalendarDayBar();
 
-    calendarStatusLabel_ = new brls::Label();
+    calendarStatusLabel_ = new LocalizedLabel();
     calendarStatusLabel_->setFontSize(typography::kBodyMedium);
     calendarStatusLabel_->setTextColor(secondaryTextColor());
     calendarStatusLabel_->setMarginBottom(10);
@@ -655,7 +657,7 @@ brls::View* MainActivity::buildTrendingTab() {
     root->addView(trendingTagBar_);
     renderTrendingTagBar();
 
-    trendingStatusLabel_ = new brls::Label();
+    trendingStatusLabel_ = new LocalizedLabel();
     trendingStatusLabel_->setFontSize(typography::kBodyMedium);
     trendingStatusLabel_->setTextColor(secondaryTextColor());
     trendingStatusLabel_->setMarginTop(6);
@@ -723,7 +725,7 @@ brls::View* MainActivity::buildSearchTab(const std::string& initialKeyword) {
                 [this](std::string text) {
                     if (!text.empty()) performSearch(text, false);
                 },
-                "搜索番剧", "输入番剧名", 48, "");
+                uiText("搜索番剧"), uiText("输入番剧名"), 48, "");
         });
     searchButton->setId("search-box");
     searchButton->setBorderColor(outlineColor());
@@ -733,7 +735,7 @@ brls::View* MainActivity::buildSearchTab(const std::string& initialKeyword) {
     // Results sit immediately below the search box. The status label is also
     // the visible feedback for loading/errors/cleared history; it stays hidden
     // in the fresh idle state so only the three search elements are visible.
-    searchStatusLabel_ = new brls::Label();
+    searchStatusLabel_ = new LocalizedLabel();
     searchStatusLabel_->setId("search-status");
     searchStatusLabel_->setFontSize(typography::kBodyMedium);
     searchStatusLabel_->setTextColor(secondaryTextColor());
@@ -772,7 +774,7 @@ brls::View* MainActivity::buildSearchTab(const std::string& initialKeyword) {
 
     // Local recent searches. Tapping a word searches it again. There are no
     // per-row delete crosses: the only history action is clear-all below.
-    auto* historyHeading = new brls::Label();
+    auto* historyHeading = new LocalizedLabel();
     historyHeading->setFontSize(typography::kBodyLarge);
     historyHeading->setMarginTop(6);
     historyHeading->setMarginBottom(8);
@@ -806,9 +808,10 @@ brls::View* MainActivity::buildSearchTab(const std::string& initialKeyword) {
     } else if (!searchItems_.empty()) {
         renderSearchResults();
         searchStatusLabel_->setVisibility(brls::Visibility::VISIBLE);
-        searchStatusLabel_->setText(
-            "搜索「" + searchKeyword_ + "」已找到 " + std::to_string(searchItems_.size()) +
-            " 部番剧" + (searchHasMore_ ? " · 可加载更多" : ""));
+        searchStatusLabel_->setText(uiFormat(
+            "搜索「{0}」已找到 {1} 部番剧{2}",
+            {searchKeyword_, std::to_string(searchItems_.size()),
+             searchHasMore_ ? uiText(" · 可加载更多") : std::string()}));
     }
     return scroll;
 }
@@ -852,11 +855,11 @@ brls::View* MainActivity::buildFavoritesTab() {
         chip->setBorderColor(active ? accentColor() : surfaceRaisedColor());
         chip->setFocusable(true);
         chip->setHideHighlightBackground(true);
-        auto* label = new brls::Label();
+        auto* label = new LocalizedLabel();
         label->setFontSize(material::optionChipFontSize);
         label->setTextColor(active ? onAccentColor() : primaryTextColor());
-        label->setText(std::string(category <= 5 ? kBucketNames[category - 1] : "历史记录") +
-                       " " + std::to_string(count));
+        label->setText(uiText(category <= 5 ? kBucketNames[category - 1] : "历史记录") + " " +
+                       std::to_string(count));
         chip->addView(label);
         const int captured = category;
         chip->registerClickAction([this, captured](brls::View*) {
@@ -875,17 +878,17 @@ brls::View* MainActivity::buildFavoritesTab() {
 
     const auto hist = LocalStore::instance().history();
     if (favoritesSelectedCategory_ == 6) {
-    auto* histHeader = new brls::Label();
+    auto* histHeader = new LocalizedLabel();
     histHeader->setId("watch-history-header");
     histHeader->setFontSize(typography::kTitleMedium);
     histHeader->setTextColor(secondaryTextColor());
     histHeader->setMarginTop(16);
     histHeader->setMarginBottom(12);
-    histHeader->setText("历史记录 (" + std::to_string(hist.size()) + ")");
+    histHeader->setText(uiFormat("历史记录 ({0})", {std::to_string(hist.size())}));
     root->addView(histHeader);
 
     if (hist.empty()) {
-        auto* empty = new brls::Label();
+        auto* empty = new LocalizedLabel();
         empty->setId("watch-history-empty");
         empty->setFontSize(typography::kBodyLarge);
         empty->setMarginBottom(12);
@@ -894,10 +897,11 @@ brls::View* MainActivity::buildFavoritesTab() {
         root->addView(empty);
     } else {
         for (const auto& h : hist) {
-            std::string sub = "看到 " + (h.episodeTitle.empty()
-                                              ? ("第" + std::to_string(h.episode) + "集")
-                                              : h.episodeTitle) +
-                              "  ·  Bangumi #" + std::to_string(h.item.id);
+            const std::string episode = h.episodeTitle.empty()
+                                            ? uiFormat("第{0}集", {std::to_string(h.episode)})
+                                            : h.episodeTitle;
+            std::string sub = uiFormat("看到 {0}  ·  Bangumi #{1}",
+                                       {episode, std::to_string(h.item.id)});
             const BangumiItem item = h.item;
             const std::string deleteId = "watch-history-delete-" + std::to_string(item.id);
             auto* historyRow = new brls::Box(brls::Axis::ROW);
@@ -912,8 +916,8 @@ brls::View* MainActivity::buildFavoritesTab() {
             card->setId("watch-history-card-" + std::to_string(item.id));
             historyRow->addView(card);
             auto* deleteButton = makeDeleteButton(deleteId, material::historyCardHeight, [this, item]() {
-                confirmDestructive("删除「" + item.displayName() +
-                                       "」的观看记录？该条目的本地播放进度也会清除。",
+                confirmDestructive(uiFormat("删除「{0}」的观看记录？该条目的本地播放进度也会清除。",
+                                            {item.displayName()}),
                                    [this, item]() {
                     if (!LocalStore::instance().removeHistory(item.id)) return;
                     brls::Logger::info("Watch history removed from card: {}", item.id);
@@ -942,23 +946,23 @@ brls::View* MainActivity::buildFavoritesTab() {
         for (const auto& item : favs)
             if (LocalStore::instance().favoriteStatus(item.id) == selectedStatus)
                 filtered.push_back(item);
-        auto* favHeader = new brls::Label();
+        auto* favHeader = new LocalizedLabel();
         favHeader->setId("favorites-header");
         favHeader->setFontSize(typography::kTitleMedium);
         favHeader->setTextColor(secondaryTextColor());
         favHeader->setMarginBottom(12);
-        favHeader->setText(std::string("我的追番 · ") +
-                           kBucketNames[selectedStatus - 1] + " (" +
-                           std::to_string(filtered.size()) + ")");
+        favHeader->setText(uiFormat("我的追番 · {0} ({1})",
+                                    {uiText(kBucketNames[selectedStatus - 1]),
+                                     std::to_string(filtered.size())}));
         root->addView(favHeader);
         if (filtered.empty()) {
-            auto* empty = new brls::Label();
+            auto* empty = new LocalizedLabel();
             empty->setId("favorites-empty");
             empty->setFontSize(typography::kBodyLarge);
             empty->setMarginBottom(20);
             empty->setTextColor(secondaryTextColor());
-            empty->setText(std::string("「") + kBucketNames[selectedStatus - 1] +
-                           "」分类暂无番剧：在详情页切换「分类」或加入追番。");
+            empty->setText(uiFormat("「{0}」分类暂无番剧：在详情页切换「分类」或加入追番。",
+                                    {uiText(kBucketNames[selectedStatus - 1])}));
             root->addView(empty);
         } else {
             brls::Box* row = nullptr;
@@ -982,7 +986,7 @@ void MainActivity::renderSearchHistory() {
     searchHistoryBox_->clearViews();
     const auto history = LocalStore::instance().searchHistory();
     if (history.empty()) {
-        auto* empty = new brls::Label();
+        auto* empty = new LocalizedLabel();
         empty->setFontSize(typography::kLabelMedium);
         empty->setMarginBottom(8);
         empty->setTextColor(secondaryTextColor());
@@ -1036,7 +1040,8 @@ void MainActivity::renderSearchHistory() {
                 brls::View* root = brls::Application::getCurrentFocus();
                 while (root && root->hasParent()) root = root->getParent();
                 brls::View* anchor = root ? root->getView("search-box") : nullptr;
-                confirmDestructive("删除搜索记录「" + word + "」？", [this, word, anchor]() {
+                confirmDestructive(uiFormat("删除搜索记录「{0}」？", {word}),
+                                   [this, word, anchor]() {
                     if (anchor) brls::Application::giveFocus(anchor);
                     LocalStore::instance().removeSearchHistory(word);
                     renderSearchHistory();
@@ -1049,7 +1054,7 @@ void MainActivity::renderSearchHistory() {
                         brls::Application::giveFocus(next);
                     if (searchStatusLabel_) {
                         searchStatusLabel_->setVisibility(brls::Visibility::VISIBLE);
-                        searchStatusLabel_->setText("已删除搜索记录「" + word + "」");
+                        searchStatusLabel_->setText(uiFormat("已删除搜索记录「{0}」", {word}));
                     }
                     brls::Logger::info("Search history single delete: {}", word);
                 }, "确认删除");
@@ -1087,7 +1092,7 @@ void MainActivity::syncBangumiFavoritesNow() {
     if (token.empty() || username.empty() || bangumiSyncRunning_) return;
     bangumiSyncRunning_ = true;
     bangumiSyncAttempted_ = true;
-    bangumiSyncSummary_ = "正在同步追番...";
+    bangumiSyncSummary_ = uiText("正在同步追番...");
     TaskWorker::instance().post([this, token, username]() {
         EchHttpClient http;
         BangumiSyncApi api(http);
@@ -1159,10 +1164,11 @@ void MainActivity::syncBangumiFavoritesNow() {
                     brls::Logger::warning("Bangumi push favorite {} failed: {}", item.id, error);
                 }
             }
-            summary = "追番已同步：云端→本地 " + std::to_string(pulled) +
-                      "，本地→云端 " + std::to_string(pushed) +
-                      (removed ? "，云端移除 " + std::to_string(removed) : "") +
-                      (failed ? "，失败 " + std::to_string(failed) : "");
+            summary = uiFormat(
+                "追番已同步：云端→本地 {0}，本地→云端 {1}{2}{3}",
+                {std::to_string(pulled), std::to_string(pushed),
+                 removed ? uiFormat("，云端移除 {0}", {std::to_string(removed)}) : std::string(),
+                 failed ? uiFormat("，失败 {0}", {std::to_string(failed)}) : std::string()});
         }
         brls::sync([this, summary]() {
             bangumiSyncRunning_ = false;
@@ -1200,8 +1206,8 @@ void MainActivity::performSearch(const std::string& keyword, bool append) {
     }
     if (searchStatusLabel_) {
         searchStatusLabel_->setVisibility(brls::Visibility::VISIBLE);
-        searchStatusLabel_->setText(append ? "正在加载更多搜索结果..." :
-                                             "正在搜索「" + keyword + "」...");
+        searchStatusLabel_->setText(append ? std::string("正在加载更多搜索结果...")
+                                           : uiFormat("正在搜索「{0}」...", {keyword}));
     }
     if (!append) {
         searchItems_.clear();
@@ -1255,13 +1261,15 @@ void MainActivity::performSearch(const std::string& keyword, bool append) {
             searchHasMore_ = got >= static_cast<size_t>(kSearchPageSize);
             renderSearchResults();
             if (searchItems_.empty()) {
-                searchStatusLabel_->setText("未找到与「" + keyword + "」相关的番剧，可换个关键词");
+                searchStatusLabel_->setText(
+                    uiFormat("未找到与「{0}」相关的番剧，可换个关键词", {keyword}));
             } else {
                 brls::Logger::info("Bangumi search '{}' ok: {} items (page got {})",
                                    keyword, searchItems_.size(), got);
-                searchStatusLabel_->setText(
-                    "搜索「" + keyword + "」已找到 " + std::to_string(searchItems_.size()) +
-                    " 部番剧" + (searchHasMore_ ? " · 可加载更多" : ""));
+                searchStatusLabel_->setText(uiFormat(
+                    "搜索「{0}」已找到 {1} 部番剧{2}",
+                    {keyword, std::to_string(searchItems_.size()),
+                     searchHasMore_ ? uiText(" · 可加载更多") : std::string()}));
             }
         });
     });
@@ -1279,7 +1287,7 @@ brls::View* MainActivity::buildProfileTab() {
 
     addPageHeading(root, "我的");
     const bool appMode = brls::Application::getPlatform()->isApplicationMode();
-    auto* envLabel = new brls::Label();
+    auto* envLabel = new LocalizedLabel();
     envLabel->setFontSize(typography::kBodyMedium);
     envLabel->setTextColor(secondaryTextColor());
     envLabel->setMarginBottom(12);
@@ -1288,11 +1296,10 @@ brls::View* MainActivity::buildProfileTab() {
 
     // 外观分组：只保留Switch深浅色主题与Kazumi式OLED纯黑。
     root->addView(makeSectionHeading(settingsSectionTitle(0)));
-    const char* themeText = themeMode() == 2 ? "跟随系统"
-                            : themeMode() == 1 ? "深色"
-                                               : "浅色";
+    const std::string themeText = uiText(themeMode() == 2 ? "跟随系统"
+                                                          : themeMode() == 1 ? "深色" : "浅色");
     auto* themeButton = makeRowButton(
-        std::string("深浅色主题：") + themeText,
+        uiText("深浅色主题：") + themeText,
         "按 A 或轻触切换：深色 / 浅色 / 跟随系统",
         [this]() {
             themeMode() = nextThemeMode(themeMode());
@@ -1306,7 +1313,7 @@ brls::View* MainActivity::buildProfileTab() {
     root->addView(themeButton);
 
     auto* oledButton = makeRowButton(
-        std::string("OLED 纯黑：") + (oledMode() ? "开" : "关"),
+        uiText("OLED 纯黑：") + uiText(oledMode() ? "开" : "关"),
         darkTheme() ? "深色主题下使用纯黑背景与深色卡片"
                     : "仅深色主题下生效（当前为浅色主题）",
         [this]() {
@@ -1320,14 +1327,28 @@ brls::View* MainActivity::buildProfileTab() {
     oledButton->setId("oled-toggle");
     root->addView(oledButton);
 
+    auto* languageButton = makeRowButton(
+        uiFormat("界面语言：{0}", {uiLanguageName(uiLanguage())}),
+        "按 A 或轻触切换：简体中文 / 繁體中文 / English",
+        [this]() {
+            const UiLanguage next = nextUiLanguage(uiLanguage());
+            setUiLanguage(next);
+            LocalStore::instance().setUiLanguageCode(uiLanguageCode(next));
+            brls::Logger::info("Interface language {}", uiLanguageCode(next));
+            brls::sync([this]() { rebuildForTheme("language-toggle"); });
+        },
+        nullptr, false);
+    languageButton->setId("language-toggle");
+    root->addView(languageButton);
+
     // 网络类型分组
     root->addView(makeSectionHeading(settingsSectionTitle(1)));
     auto accelTitleSlot = std::make_shared<brls::Label*>(nullptr);
     auto accelLabelText = []() -> std::string {
-        return std::string("加载类型：") +
-               (imageAcceleration() == ImageAcceleration::Direct    ? "直连"
-                : imageAcceleration() == ImageAcceleration::Mirror ? "镜像"
-                                                                   : "ECH");
+        return uiText("加载类型：") +
+               uiText(imageAcceleration() == ImageAcceleration::Direct    ? "直连"
+                     : imageAcceleration() == ImageAcceleration::Mirror ? "镜像"
+                                                                        : "ECH");
     };
     brls::Label* accelTitle = nullptr;
     auto* accelButton = makeRowButton(
@@ -1339,10 +1360,10 @@ brls::View* MainActivity::buildProfileTab() {
             saveImageAccelerationPreference();
             if (*accelTitleSlot) {
                 (*accelTitleSlot)->setText(
-                    std::string("加载类型：") +
-                    (imageAcceleration() == ImageAcceleration::Direct    ? "直连"
-                     : imageAcceleration() == ImageAcceleration::Mirror ? "镜像"
-                                                                        : "ECH"));
+                    uiText("加载类型：") +
+                    uiText(imageAcceleration() == ImageAcceleration::Direct    ? "直连"
+                          : imageAcceleration() == ImageAcceleration::Mirror ? "镜像"
+                                                                             : "ECH"));
             }
             brls::Logger::info("Image acceleration mode {}", imageAccelerationName());
         },
@@ -1353,8 +1374,8 @@ brls::View* MainActivity::buildProfileTab() {
 
     static const int kCoverCacheOptions[] = {0, 20, 50, 100, 200};
     auto cacheLabelText = [](int mb) {
-        return mb == 0 ? std::string("封面缓存：关闭")
-                       : "封面缓存：" + std::to_string(mb) + " MB";
+        return mb == 0 ? uiText("封面缓存：关闭")
+                       : uiText("封面缓存：") + std::to_string(mb) + " MB";
     };
     auto cacheTitleSlot = std::make_shared<brls::Label*>(nullptr);
     brls::Label* cacheTitle = nullptr;
@@ -1417,12 +1438,14 @@ brls::View* MainActivity::buildProfileTab() {
     auto authTitleSlot = std::make_shared<brls::Label*>(nullptr);
     brls::Label* authTitle = nullptr;
     auto* bangumiAuth = makeRowButton(
-        bangumiSignedIn ? "Bangumi 账号：" + bangumiName : std::string("Bangumi 账号：未授权"),
+        bangumiSignedIn ? uiText("Bangumi 账号：") + bangumiName
+                        : uiText("Bangumi 账号：未授权"),
         bangumiSignedIn
-            ? "已授权 · UID " + std::to_string(LocalStore::instance().bangumiUserId()) +
-                  " · 按 A 重新输入个人令牌" +
-                  (bangumiSyncSummary_.empty() ? std::string{} : " · " + bangumiSyncSummary_)
-            : "按 A 输入个人访问令牌（Access Token）进行账号授权",
+            ? uiFormat("已授权 · UID {0} · 按 A 重新输入个人令牌{1}",
+                       {std::to_string(LocalStore::instance().bangumiUserId()),
+                        bangumiSyncSummary_.empty() ? std::string{}
+                                                    : " · " + bangumiSyncSummary_})
+            : uiText("按 A 输入个人访问令牌（Access Token）进行账号授权"),
         [this, authTitleSlot]() {
             brls::Application::getImeManager()->openForText(
                 [this, authTitleSlot](std::string token) {
@@ -1448,15 +1471,15 @@ brls::View* MainActivity::buildProfileTab() {
                             } else {
                                 if (*authTitleSlot) (*authTitleSlot)->setText("Bangumi 账号：授权失败");
                                 auto* dialog = new brls::Dialog(
-                                    "Bangumi 授权失败：" + me.error +
-                                    "\n\n请在浏览器登录 bgm.tv，到 next.bgm.tv/demo/access-token 创建个人令牌后重试。");
-                                dialog->addButton("关闭", []() {});
+                                    uiText("Bangumi 授权失败：") + me.error + "\n\n" +
+                                    uiText("请在浏览器登录 bgm.tv，到 next.bgm.tv/demo/access-token 创建个人令牌后重试。"));
+                                dialog->addButton(uiText("关闭"), []() {});
                                 dialog->open();
                             }
                         });
                     });
                 },
-                "Bangumi 账号授权", "粘贴 Access Token（仅保存在本机）", 256, "");
+                uiText("Bangumi 账号授权"), uiText("粘贴 Access Token（仅保存在本机）"), 256, "");
         },
         &authTitle, false);
     *authTitleSlot = authTitle;
@@ -1560,7 +1583,7 @@ void MainActivity::renderCalendarDayBar() {
             chip->setBorderThickness(1.0f);
             chip->setFocusable(true);
             chip->setHideHighlightBackground(true);
-            auto* label = new brls::Label();
+            auto* label = new LocalizedLabel();
             label->setFontSize(material::optionChipFontSize);
             chip->addView(label);
             const int captured = day;
@@ -1618,18 +1641,21 @@ void MainActivity::renderCalendarDay() {
     if (items.empty()) {
         if (calendarFavoritesOnly_ && !allItems.empty()) {
             const std::string dayPrefix =
-                (day == todayWeekdayIndex()) ? "今天" : ("本周" + weekdayLabel(day));
-            calendarStatusLabel_->setText(dayPrefix +
-                                          "没有已追番剧 · 可选其它日期或关闭「只看追番」");
+                (day == todayWeekdayIndex()) ? uiText("今天")
+                                             : (uiText("本周") + weekdayLabel(day));
+            calendarStatusLabel_->setText(
+                uiFormat("{0}没有已追番剧 · 可选其它日期或关闭「只看追番」", {dayPrefix}));
         } else {
             calendarStatusLabel_->setText("这一天暂时没有放送番剧");
         }
     } else {
-        const std::string dayPrefix = (day == todayWeekdayIndex()) ? "今天" : ("本周" + weekdayLabel(day));
-        calendarStatusLabel_->setText(
-            dayPrefix + "共 " + std::to_string(items.size()) +
-            (calendarFavoritesOnly_ ? " 部已追番剧 · 选日期按 A 切换"
-                                    : " 部番剧 · 选日期按 A 切换"));
+        const std::string dayPrefix =
+            (day == todayWeekdayIndex()) ? uiText("今天") : (uiText("本周") + weekdayLabel(day));
+        calendarStatusLabel_->setText(uiFormat(
+            "{0}共 {1}{2}",
+            {dayPrefix, std::to_string(items.size()),
+             calendarFavoritesOnly_ ? uiText(" 部已追番剧 · 选日期按 A 切换")
+                                    : uiText(" 部番剧 · 选日期按 A 切换")}));
     }
 }
 
@@ -1682,7 +1708,7 @@ void MainActivity::renderTrendingTagBar() {
             chip->setBorderThickness(1.0f);
             chip->setFocusable(true);
             chip->setHideHighlightBackground(true);
-            auto* label = new brls::Label();
+            auto* label = new LocalizedLabel();
             label->setFontSize(typography::kBodyMedium);
             chip->addView(label);
             const int captured = i;
@@ -1790,7 +1816,7 @@ void MainActivity::refreshTrending(bool append) {
         trendingStatusLabel_->setText(
             append ? "正在加载更多热门番剧..."
                    : (tag.empty() ? "正在加载 Bangumi 热门番剧..."
-                                  : "正在加载「" + tag + "」分类番剧..."));
+                                  : uiFormat("正在加载「{0}」分类番剧...", {tag})));
     }
     TaskWorker::instance().post([this, alive, generation, tag, append, offset]() {
         if (!*alive) return;
@@ -1860,26 +1886,23 @@ void MainActivity::refreshTrending(bool append) {
 
             if (trendingItems_.empty()) {
                 trendingStatusLabel_->setText(tag.empty() ? "暂时没有热门番剧，请稍后重试"
-                                                          : "「" + tag + "」分类暂时没有番剧");
+                                                          : uiFormat("「{0}」分类暂时没有番剧", {tag}));
                 return;
             }
             if (!tag.empty()) {
-                trendingStatusLabel_->setText("「" + tag + "」分类已加载 " +
-                                              std::to_string(trendingItems_.size()) +
-                                              " 部番剧");
+                trendingStatusLabel_->setText(uiFormat("「{0}」分类已加载 {1} 部番剧",
+                                                       {tag, std::to_string(trendingItems_.size())}));
                 if (!append) {
                     brls::Logger::info("Popular tag '{}' loaded {} items", tag, got);
                 }
             } else if (append) {
-                trendingStatusLabel_->setText("已加载更多，共 " +
-                                              std::to_string(trendingItems_.size()) +
-                                              " 部");
+                trendingStatusLabel_->setText(
+                    uiFormat("已加载更多，共 {0} 部", {std::to_string(trendingItems_.size())}));
                 brls::Logger::info("Trending load more offset={} got={} total={}",
                                    offset, got, trendingItems_.size());
             } else {
-                trendingStatusLabel_->setText("已加载 " +
-                                              std::to_string(trendingItems_.size()) +
-                                              " 部热门番剧");
+                trendingStatusLabel_->setText(
+                    uiFormat("已加载 {0} 部热门番剧", {std::to_string(trendingItems_.size())}));
             }
         });
     });

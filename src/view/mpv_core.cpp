@@ -244,6 +244,15 @@ void MpvCore::play(const std::string& url,
     mpv_command(handle_, cmd);
 }
 
+void MpvCore::addSubtitle(const std::string& path, const std::string& label,
+                          const std::string& language) {
+    if (!handle_ || path.empty()) return;
+    const char* cmd[] = {"sub-add", path.c_str(), "select", label.c_str(),
+                         language.c_str(), nullptr};
+    const int rc = mpv_command(handle_, cmd);
+    brls::Logger::info("mpv sub-add path={} label={} lang={} rc={}", path, label, language, rc);
+}
+
 void MpvCore::stop() {
     if (!handle_) return;
     const char* cmd[] = {"stop", nullptr};

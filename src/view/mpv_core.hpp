@@ -47,6 +47,10 @@ public:
     void play(const std::string& url,
               const std::vector<std::pair<std::string, std::string>>& httpHeaders = {},
               double startSec = 0.0);
+    // Select an external subtitle file immediately (mpv sub-add). Used for a
+    // validated English VTT cached by the English source resolver.
+    void addSubtitle(const std::string& path, const std::string& label = "English",
+                     const std::string& language = "en");
     void stop();
     void togglePause();
     void seekBy(double seconds);

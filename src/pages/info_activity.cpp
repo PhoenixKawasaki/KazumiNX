@@ -18,13 +18,14 @@
 #include "core/worker.hpp"
 #include "view/theme.hpp"
 #include "view/touch.hpp"
+#include "view/localized_label.hpp"
 
 namespace kazumi {
 namespace {
 
 // Same regular HeadlineLarge typography as the main first-level pages.
 void addSecondaryPageTitle(brls::Box* root, const std::string& text) {
-    auto* title = new brls::Label();
+    auto* title = new LocalizedLabel();
     title->setId("secondary-page-title");
     title->setFontSize(typography::kHeadlineLarge);
     title->setTextColor(primaryTextColor());
@@ -42,7 +43,7 @@ std::string readBundledText(const std::string& path) {
 
 brls::Label* addInfoText(brls::Box* parent, const std::string& text, float fontSize,
                          NVGcolor color, float marginTop = 0.0f) {
-    auto* label = new brls::Label();
+    auto* label = new LocalizedLabel();
     label->setFontSize(fontSize);
     label->setTextColor(color);
     label->setSingleLine(false);
@@ -68,13 +69,13 @@ brls::Box* makeInfoRow(const std::string& id, const std::string& title,
     row->setHideHighlightBackground(true);
     auto* col = new brls::Box(brls::Axis::COLUMN);
     col->setGrow(1.0f);
-    auto* titleLabel = new brls::Label();
+    auto* titleLabel = new LocalizedLabel();
     titleLabel->setFontSize(material::rowTitleFontSize);
     titleLabel->setTextColor(primaryTextColor());
     titleLabel->setText(title);
     col->addView(titleLabel);
     if (!subtitle.empty()) {
-        auto* sub = new brls::Label();
+        auto* sub = new LocalizedLabel();
         sub->setFontSize(material::rowSubtitleFontSize);
         sub->setMarginTop(material::rowSubtitleGap);
         sub->setTextColor(secondaryTextColor());
@@ -92,7 +93,7 @@ brls::Box* makeInfoRow(const std::string& id, const std::string& title,
 
 void showLongTextDialog(const std::string& heading, const std::string& path) {
     std::string body = readBundledText(path);
-    if (body.empty()) body = "此许可证资源未找到：" + path;
+    if (body.empty()) body = uiText("此许可证资源未找到：") + path;
     auto* scroll = new brls::ScrollingFrame();
     scroll->setWidth(680);
     scroll->setHeight(500);
@@ -100,7 +101,7 @@ void showLongTextDialog(const std::string& heading, const std::string& path) {
     auto* content = new brls::Box(brls::Axis::COLUMN);
     content->setWidth(680);
     content->setPadding(24, 24, 24, 24);
-    auto* title = new brls::Label();
+    auto* title = new LocalizedLabel();
     title->setFontSize(typography::kTitleLarge);
     title->setTextColor(primaryTextColor());
     title->setSingleLine(false);
@@ -112,7 +113,7 @@ void showLongTextDialog(const std::string& heading, const std::string& path) {
     text->setId("license-dialog-body");
     scroll->setContentView(content);
     auto* dialog = new brls::Dialog(scroll);
-    dialog->addButton("关闭", []() {});
+    dialog->addButton(uiText("关闭"), []() {});
     dialog->open();
 }
 
@@ -127,15 +128,16 @@ brls::View* AboutActivity::createContentView() {
 
     addSecondaryPageTitle(root, "关于 KazumiNX");
     addInfoText(root,
-                "作者：Kazumi contributors / Animeko contributors / PhoenixKawasaki\n版本：" KAZUMI_VERSION,
+                uiText("作者：Kazumi contributors / Animeko contributors / PhoenixKawasaki") +
+                    "\n" + uiText("版本：") + KAZUMI_VERSION,
                 typography::kBodyMedium, secondaryTextColor(), 6.0f);
-    addInfoText(root, "移植作者项目仓库\nhttps://github.com/PhoenixKawasaki/KazumiNX",
+    addInfoText(root, uiText("移植作者项目仓库") + "\nhttps://github.com/PhoenixKawasaki/KazumiNX",
                 typography::kTitleSmall, accentColor(), 18.0f)->setId("about-author-site");
-    addInfoText(root, "源项目 · Kazumi\nhttps://github.com/Predidit/Kazumi",
+    addInfoText(root, uiText("源项目 · Kazumi") + "\nhttps://github.com/Predidit/Kazumi",
                 typography::kBodyLarge, primaryTextColor(), 14.0f)->setId("about-source-kazumi");
-    addInfoText(root, "参考项目 · Animeko\nhttps://github.com/open-ani/ani",
+    addInfoText(root, uiText("参考项目 · Animeko") + "\nhttps://github.com/open-ani/ani",
                 typography::kBodyLarge, primaryTextColor(), 10.0f)->setId("about-ref-animeko");
-    addInfoText(root, "参考项目 · wiliwili\nhttps://github.com/xfangfang/wiliwili",
+    addInfoText(root, uiText("参考项目 · wiliwili") + "\nhttps://github.com/xfangfang/wiliwili",
                 typography::kBodyLarge, primaryTextColor(), 10.0f)->setId("about-ref-wiliwili");
     // Use the same section-heading typography/rhythm as the main pages and
     // keep the list rows on their standard row spacing below it.
@@ -180,8 +182,8 @@ void RuleManagerActivity::refreshInstalledLabel() {
     if (!installedLabel_) return;
     const int imported = countRuleFiles("sdmc:/switch/KazumiNX/rules");
     const int builtin = countRuleFiles("romfs:/rules");
-    installedLabel_->setText("SD 已导入 " + std::to_string(imported) + " 条 · 内置 " +
-                             std::to_string(builtin) + " 条");
+    installedLabel_->setText(uiFormat("SD 已导入 {0} 条 · 内置 {1} 条",
+                                      {std::to_string(imported), std::to_string(builtin)}));
 }
 
 void RuleManagerActivity::setBusy(bool busy, const std::string& status) {
@@ -201,7 +203,7 @@ brls::View* RuleManagerActivity::createContentView() {
     addInfoText(root,
                 "来源：Predidit/KazumiRules。在线更新会先拉取 index.json，再逐条校验并导入为 SD 规则；内置规则保持只读回退。",
                 typography::kLabelMedium, secondaryTextColor(), 4.0f);
-    installedLabel_ = new brls::Label();
+    installedLabel_ = new LocalizedLabel();
     installedLabel_->setId("rule-installed");
     installedLabel_->setFontSize(typography::kBodyMedium);
     installedLabel_->setTextColor(secondaryTextColor());
@@ -210,7 +212,7 @@ brls::View* RuleManagerActivity::createContentView() {
     root->addView(installedLabel_);
     refreshInstalledLabel();
 
-    statusLabel_ = new brls::Label();
+    statusLabel_ = new LocalizedLabel();
     statusLabel_->setId("rule-status");
     statusLabel_->setFontSize(typography::kBodyMedium);
     statusLabel_->setTextColor(secondaryTextColor());
@@ -276,9 +278,10 @@ brls::View* RuleManagerActivity::createContentView() {
                 if (!*alive) return;
                 const std::string summary =
                     names.empty() ? "在线更新失败：无法获取有效的 KazumiRules 目录，请检查网络/代理"
-                                  : "在线更新完成：成功 " + std::to_string(okCount) + " 条，失败 " +
-                                        std::to_string(failCount) + " 条" +
-                                        (firstError.empty() ? "" : "（" + firstError + "）");
+                                  : uiFormat("在线更新完成：成功 {0} 条，失败 {1} 条{2}",
+                                             {std::to_string(okCount), std::to_string(failCount),
+                                              firstError.empty() ? std::string{}
+                                                                 : "（" + firstError + "）"});
                 brls::sync([this, alive, summary]() {
                     if (!*alive) return;
                     busy_ = false;
@@ -316,10 +319,10 @@ brls::View* RuleManagerActivity::createContentView() {
             }
             const std::string summary =
                 okCount == 0 && failCount == 0
-                    ? "import 文件夹没有 JSON 规则；请先复制规则文件再重试"
-                    : "SD 导入完成：成功 " + std::to_string(okCount) + " 条，失败 " +
-                          std::to_string(failCount) + " 条" +
-                          (firstError.empty() ? "" : "（" + firstError + "）");
+                    ? uiText("import 文件夹没有 JSON 规则；请先复制规则文件再重试")
+                    : uiFormat("SD 导入完成：成功 {0} 条，失败 {1} 条{2}",
+                               {std::to_string(okCount), std::to_string(failCount),
+                                firstError.empty() ? std::string{} : "（" + firstError + "）"});
             setBusy(false, summary);
             refreshInstalledLabel();
         }));
@@ -350,8 +353,10 @@ brls::View* RuleManagerActivity::createContentView() {
                         const bool ok = resp.ok() &&
                             installRuleFromText("sdmc:/switch/KazumiNX/rules", resp.body, &installed, &error);
                         if (!resp.ok()) error = resp.error.empty() ? "HTTP " + std::to_string(resp.statusCode) : resp.error;
-                        const std::string summary = ok ? "已导入规则：" + installed + "（重新进入番剧详情后生效）"
-                                                       : "规则导入失败：" + (error.empty() ? "无效规则" : error);
+                        const std::string summary =
+                            ok ? uiFormat("已导入规则：{0}（重新进入番剧详情后生效）", {installed})
+                               : uiFormat("规则导入失败：{0}",
+                                          {error.empty() ? uiText("无效规则") : error});
                         brls::sync([this, alive, summary]() {
                             if (!*alive) return;
                             busy_ = false;
@@ -359,7 +364,7 @@ brls::View* RuleManagerActivity::createContentView() {
                             refreshInstalledLabel();
                         });
                     });
-                }, "从链接导入视频源规则", "输入 JSON 规则直链", 512, "");
+                }, uiText("从链接导入视频源规则"), uiText("输入 JSON 规则直链"), 512, "");
         }));
 
     scroll->setContentView(root);

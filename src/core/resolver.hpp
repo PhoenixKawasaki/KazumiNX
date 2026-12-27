@@ -8,12 +8,21 @@
 
 namespace kazumi {
 
+struct SubtitleTrack {
+    std::string url;
+    std::string label;
+    std::string language;
+};
+
 // Aligned with Kazumi IVideoSourceService abstraction
 struct ResolvedStream {
     std::string url;
     HeaderList headers;
     std::string resolverName;
     std::string error;
+    // Optional soft subtitle tracks. The player still resolves/downloads them
+    // before launching playback when a source promises subtitles.
+    std::vector<SubtitleTrack> subtitles;
 
     [[nodiscard]] bool ok() const { return error.empty() && !url.empty(); }
 };

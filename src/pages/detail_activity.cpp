@@ -12,8 +12,11 @@
 #include "core/bangumi_sync.hpp"
 #include "core/ech_http_client.hpp"
 #include "core/animeko_playback_source.hpp"
+#include "core/anikoto_english_source.hpp"
 #include "core/resolver.hpp"
 #include "core/store.hpp"
+#include "core/subtitle_cache.hpp"
+#include "core/i18n.hpp"
 #include "core/ui_layout.hpp"
 #include "core/ui_icons.hpp"
 #include "core/ui_material.hpp"
@@ -24,6 +27,7 @@
 #include "view/icon_label.hpp"
 #include "view/theme.hpp"
 #include "view/touch.hpp"
+#include "view/localized_label.hpp"
 
 namespace kazumi {
 namespace {
@@ -100,7 +104,7 @@ brls::Box* makeChipButton(const std::string& label, bool active, std::function<v
     btn->setFocusable(true);
     btn->setHideHighlightBackground(true);
 
-    auto* t = new brls::Label();
+    auto* t = new LocalizedLabel();
     t->setFontSize(material::actionChipFontSize);
         t->setTextColor(active ? onAccentColor() : primaryTextColor());
     t->setText(label);
@@ -134,7 +138,7 @@ brls::Box* makeOptionChipButton(const std::string& label, bool active,
     btn->setFocusable(true);
     btn->setHideHighlightBackground(true);
 
-    auto* t = new brls::Label();
+    auto* t = new LocalizedLabel();
     t->setFontSize(typography::kTitleSmall);
         t->setTextColor(active ? onAccentColor() : primaryTextColor());
     t->setText(label);
@@ -207,27 +211,28 @@ brls::View* DetailActivity::createContentView() {
     metaCol->setAxis(brls::Axis::COLUMN);
     metaCol->setGrow(1.0f);
 
-    auto* titleLbl = new brls::Label();
+    auto* titleLbl = new LocalizedLabel();
     titleLbl->setFontSize(typography::kDisplaySmall);
     titleLbl->setTextColor(primaryTextColor());
     titleLbl->setText(item_.displayName());
     metaCol->addView(titleLbl);
 
-    std::string metaText = "Bangumi #" + std::to_string(item_.id) + " | 评分 ";
+    std::string metaText =
+        "Bangumi #" + std::to_string(item_.id) + uiText(" | 评分 ");
     if (item_.ratingScore > 0.0) {
         char scoreBuf[32];
         std::snprintf(scoreBuf, sizeof(scoreBuf), "%.1f", item_.ratingScore);
         metaText += scoreBuf;
     } else {
-        metaText += "暂无评分";
+        metaText += uiText("暂无评分");
     }
     if (item_.rank > 0) {
-        metaText += " | 排名 #" + std::to_string(item_.rank);
+        metaText += uiText(" | 排名 #") + std::to_string(item_.rank);
     }
     if (!item_.airDate.empty()) {
-        metaText += " | 首播 " + item_.airDate;
+        metaText += uiText(" | 首播 ") + item_.airDate;
     }
-    auto* subLbl = new brls::Label();
+    auto* subLbl = new LocalizedLabel();
     subLbl->setFontSize(typography::kBodyMedium);
     subLbl->setMarginTop(8);
     subLbl->setTextColor(secondaryTextColor());
@@ -264,7 +269,7 @@ brls::View* DetailActivity::createContentView() {
     favIconLabel_->setMarginRight(4);
     favIconLabel_->setTextColor(onAccentColor());
     favBtn->addView(favIconLabel_);
-    favLabel_ = new brls::Label();
+    favLabel_ = new LocalizedLabel();
     favLabel_->setFontSize(typography::kTitleSmall);
     favLabel_->setTextColor(onAccentColor());
     favLabel_->setText(initiallyFav ? "已追番" : "加入追番");
@@ -278,8 +283,9 @@ brls::View* DetailActivity::createContentView() {
         if (favStatusBtn_) favStatusBtn_->setVisibility(nowFav ? brls::Visibility::VISIBLE
                                                                : brls::Visibility::GONE);
         if (favStatusLabel_ && nowFav)
-            favStatusLabel_->setText(std::string("分类：") +
-                                     favoriteStatusName(LocalStore::instance().favoriteStatus(item_.id)));
+            favStatusLabel_->setText(uiFormat(
+                "分类：{0}", {uiText(favoriteStatusName(
+                                LocalStore::instance().favoriteStatus(item_.id)))}));
         brls::Logger::info("Detail favorite {}", nowFav ? "on" : "off");
         const std::string token = LocalStore::instance().bangumiAccessToken();
         if (!token.empty()) {
@@ -300,13 +306,14 @@ brls::View* DetailActivity::createContentView() {
     quickRow->addView(favBtn);
 
     favStatusBtn_ = makeOptionChipButton(
-        std::string("分类：") + favoriteStatusName(LocalStore::instance().favoriteStatus(item_.id)),
+        uiFormat("分类：{0}",
+                 {uiText(favoriteStatusName(LocalStore::instance().favoriteStatus(item_.id)))}),
         false, [this]() {
             if (!LocalStore::instance().isFavorite(item_.id)) return;
             const int next = LocalStore::instance().favoriteStatus(item_.id) % 5 + 1;
             if (!LocalStore::instance().setFavoriteStatus(item_.id, next)) return;
             if (favStatusLabel_)
-                favStatusLabel_->setText(std::string("分类：") + favoriteStatusName(next));
+                favStatusLabel_->setText(uiFormat("分类：{0}", {uiText(favoriteStatusName(next))}));
             brls::Logger::info("Detail favorite bucket subject={} status={}", item_.id, next);
             const std::string token = LocalStore::instance().bangumiAccessToken();
             if (!token.empty()) {
@@ -337,7 +344,7 @@ brls::View* DetailActivity::createContentView() {
     root->addView(header);
 
     // Core playback section right below the header: status, roads, episodes, and sources.
-    statusLabel_ = new brls::Label();
+    statusLabel_ = new LocalizedLabel();
     statusLabel_->setFontSize(typography::kBodyLarge);
     statusLabel_->setTextColor(secondaryTextColor());
     statusLabel_->setMarginTop(14);
@@ -354,7 +361,7 @@ brls::View* DetailActivity::createContentView() {
     episodesBox_->setAxis(brls::Axis::COLUMN);
     root->addView(episodesBox_);
 
-    auto* ruleHeading = new brls::Label();
+    auto* ruleHeading = new LocalizedLabel();
     ruleHeading->setFontSize(typography::kTitleSmall);
     ruleHeading->setMarginTop(14);
     ruleHeading->setMarginBottom(8);
@@ -376,13 +383,13 @@ brls::View* DetailActivity::createContentView() {
     summaryBox_->setBackgroundColor(surfaceRaisedColor());
     summaryBox_->setBorderColor(surfaceRaisedColor());
     summaryBox_->setBorderThickness(1.0f);
-    auto* summaryTitle = new brls::Label();
+    auto* summaryTitle = new LocalizedLabel();
     summaryTitle->setFontSize(typography::kTitleSmall);
     summaryTitle->setMarginBottom(6);
     summaryTitle->setTextColor(secondaryTextColor());
     summaryTitle->setText("简介");
     summaryBox_->addView(summaryTitle);
-    summaryBody_ = new brls::Label();
+    summaryBody_ = new LocalizedLabel();
     summaryBody_->setFontSize(typography::kBodyMedium);
     summaryBody_->setLineHeight(1.35f);
     summaryBody_->setTextColor(primaryTextColor());
@@ -451,12 +458,23 @@ brls::View* DetailActivity::createContentView() {
 void DetailActivity::onContentAvailable() {
     brls::Logger::info("Detail opened subject-{}", item_.id);
     rules_ = discoverRules();
+    const bool englishUi = uiLanguage() == UiLanguage::English;
+    // In English mode the only automatic/default catalogue is the native
+    // English-softsub source; Chinese/Kazumi rules stay available by switching
+    // the interface language, so no untranslated source list leaks in.
+    if (englishUi) rules_.clear();
     // Animeko's default CSS subscription also publishes two machine-readable
     // JSON-API playback providers. Append them after regular rules so existing
     // rule order/automatic tie-breaking remains unchanged.
-    for (const auto& source : defaultAnimekoPlaySources()) {
-        rules_.push_back(makeAnimekoKazumiRule(source));
+    if (!englishUi) {
+        for (const auto& source : defaultAnimekoPlaySources()) {
+            rules_.push_back(makeAnimekoKazumiRule(source));
+        }
     }
+    // Native English source: never guesses from a site's English UI or dub
+    // label. It resolves sub servers separately and verifies the English
+    // captions in MegaPlay's track list before playback.
+    rules_.push_back(makeAnikotoEnglishRule());
     slots_.assign(rules_.size(), RuleSlot{});
     for (size_t i = 0; i < slots_.size(); ++i) {
         slots_[i].result.ruleIndex = i;
@@ -509,7 +527,7 @@ void DetailActivity::loadSubjectDetails() {
                     pill->setBackgroundColor(surfaceRaisedColor());
                     pill->setBorderColor(surfaceRaisedColor());
                     pill->setBorderThickness(1.0f);
-                    auto* label = new brls::Label();
+                    auto* label = new LocalizedLabel();
                     label->setFontSize(typography::kBodySmall);
                     label->setTextColor(primaryTextColor());
                     label->setText(res.tags[i].name);
@@ -517,7 +535,7 @@ void DetailActivity::loadSubjectDetails() {
                     row->addView(pill);
                 }
                 if (res.tags.size() > shown) {
-                    auto* more = new brls::Label();
+                    auto* more = new LocalizedLabel();
                     more->setFontSize(typography::kBodySmall);
                     more->setTextColor(secondaryTextColor());
                     more->setText("+" + std::to_string(res.tags.size() - shown));
@@ -536,7 +554,7 @@ void DetailActivity::loadSubjectDetails() {
                     "放送星期", "话数", "其他",
                 };
                 staffBox_->clearViews();
-                auto* heading = new brls::Label();
+                auto* heading = new LocalizedLabel();
                 heading->setFontSize(typography::kTitleSmall);
                 heading->setMarginBottom(8);
                 heading->setTextColor(secondaryTextColor());
@@ -554,12 +572,12 @@ void DetailActivity::loadSubjectDetails() {
                         }
                         auto* line = new brls::Box(brls::Axis::ROW);
                         line->setMarginBottom(5);
-                        auto* keyLabel = new brls::Label();
+                        auto* keyLabel = new LocalizedLabel();
                         keyLabel->setFontSize(typography::kLabelMedium);
                         keyLabel->setWidth(108);
                         keyLabel->setTextColor(secondaryTextColor());
                         keyLabel->setText(field.key);
-                        auto* valueLabel = new brls::Label();
+                        auto* valueLabel = new LocalizedLabel();
                         valueLabel->setFontSize(typography::kLabelMedium);
                         valueLabel->setGrow(1.0f);
                         valueLabel->setTextColor(primaryTextColor());
@@ -598,7 +616,7 @@ void DetailActivity::loadSubjectCharacters() {
             charactersBox_->clearViews();
             if (res.items.empty()) return;
 
-            auto* heading = new brls::Label();
+            auto* heading = new LocalizedLabel();
             heading->setFontSize(typography::kTitleSmall);
             heading->setMarginBottom(8);
             heading->setTextColor(secondaryTextColor());
@@ -634,7 +652,7 @@ void DetailActivity::loadSubjectCharacters() {
 
                 auto* info = new brls::Box(brls::Axis::COLUMN);
                 info->setGrow(1.0f);
-                auto* name = new brls::Label();
+                auto* name = new LocalizedLabel();
                 name->setFontSize(typography::kBodyLarge);
                 name->setTextColor(primaryTextColor());
                 name->setText(character.name);
@@ -646,7 +664,7 @@ void DetailActivity::loadSubjectCharacters() {
                         if (a) actorText += " / ";
                         actorText += character.actors[a];
                     }
-                    auto* actor = new brls::Label();
+                    auto* actor = new LocalizedLabel();
                     actor->setFontSize(typography::kBodySmall);
                     actor->setMarginTop(4);
                     actor->setTextColor(secondaryTextColor());
@@ -656,7 +674,7 @@ void DetailActivity::loadSubjectCharacters() {
                 card->addView(info);
 
                 if (!character.relation.empty()) {
-                    auto* relation = new brls::Label();
+                    auto* relation = new LocalizedLabel();
                     relation->setFontSize(typography::kBodySmall);
                     relation->setMarginLeft(12);
                     relation->setTextColor(secondaryTextColor());
@@ -666,7 +684,7 @@ void DetailActivity::loadSubjectCharacters() {
                 charactersBox_->addView(card);
             }
             if (res.items.size() > shown) {
-                auto* more = new brls::Label();
+                auto* more = new LocalizedLabel();
                 more->setFontSize(typography::kBodySmall);
                 more->setTextColor(secondaryTextColor());
                 more->setText("+" + std::to_string(res.items.size() - shown));
@@ -697,7 +715,7 @@ void DetailActivity::loadSubjectRelations() {
             relationsBox_->clearViews();
             if (res.items.empty()) return;
 
-            auto* heading = new brls::Label();
+            auto* heading = new LocalizedLabel();
             heading->setFontSize(typography::kTitleSmall);
             heading->setMarginBottom(8);
             heading->setTextColor(secondaryTextColor());
@@ -723,13 +741,13 @@ void DetailActivity::loadSubjectRelations() {
                 tile->setBorderThickness(1.0f);
                 tile->setFocusable(true);
                 tile->setHideHighlightBackground(true);
-                auto* kind = new brls::Label();
+                auto* kind = new LocalizedLabel();
                 kind->setFontSize(typography::kLabelMedium);
                 kind->setTextColor(accentColor());
                 kind->setMarginRight(12);
                 kind->setText(relation.relation);
                 tile->addView(kind);
-                auto* name = new brls::Label();
+                auto* name = new LocalizedLabel();
                 name->setFontSize(typography::kBodyMedium);
                 name->setGrow(1.0f);
                 name->setSingleLine(true);
@@ -751,7 +769,7 @@ void DetailActivity::loadSubjectRelations() {
                 relationsBox_->addView(tile);
             }
             if (res.items.size() > shown) {
-                auto* more = new brls::Label();
+                auto* more = new LocalizedLabel();
                 more->setFontSize(typography::kBodySmall);
                 more->setTextColor(secondaryTextColor());
                 more->setText("+" + std::to_string(res.items.size() - shown));
@@ -843,7 +861,7 @@ void DetailActivity::renderSubjectComments() {
         commentsBox_->setVisibility(brls::Visibility::GONE);
         return;
     }
-    auto* heading = new brls::Label();
+    auto* heading = new LocalizedLabel();
     heading->setFontSize(typography::kTitleSmall);
     heading->setMarginBottom(4);
     heading->setTextColor(secondaryTextColor());
@@ -859,10 +877,10 @@ void DetailActivity::renderSubjectComments() {
         commentText += " · ";
         commentText += comment.content;
         if (comment.rate > 0) {
-            commentText += " · " + std::to_string(comment.rate) + "分";
+            commentText += " · " + std::to_string(comment.rate) + uiText("分");
         }
     }
-    auto* list = new brls::Label();
+    auto* list = new LocalizedLabel();
     list->setFontSize(typography::kLabelMedium);
     // Borealis Label::setLineHeight is a font-size multiplier (default ~1.25),
     // NOT pixels. Using 19.0f caused 266px per line!
@@ -915,20 +933,21 @@ void DetailActivity::renderRuleBar() {
 
 std::string DetailActivity::ruleChipText(size_t index) const {
     if (index >= rules_.size()) return {};
-    std::string text = "源: " + rules_[index].name;
+    std::string text = uiText("源: ") + rules_[index].name;
     if (index >= slots_.size()) return text;
     switch (slots_[index].state) {
         case RuleSlotState::Idle:
             break;
         case RuleSlotState::Searching:
-            text += " · 搜索中";
+            text += uiText(" · 搜索中");
             break;
         case RuleSlotState::Ready:
-            text += slots_[index].result.match.kind == TitleMatchKind::Exact ? " · 精确"
-                                                                             : " · 近似";
+            text += slots_[index].result.match.kind == TitleMatchKind::Exact
+                        ? uiText(" · 精确")
+                        : uiText(" · 近似");
             break;
         case RuleSlotState::Failed:
-            text += " · 重试";
+            text += uiText(" · 重试");
             break;
     }
     return text;
@@ -993,7 +1012,7 @@ void DetailActivity::startAutoSearch() {
     }
     if (preferredIndex < rules_.size()) slots_[preferredIndex].state = RuleSlotState::Searching;
     refreshRuleChipStyles();
-    statusLabel_->setText("正在自动检索 " + std::to_string(autoTotal_) + " 个规则源...");
+    statusLabel_->setText(uiFormat("正在自动检索 {0} 个规则源...", {std::to_string(autoTotal_)}));
     brls::Logger::info("AutoSearch start subject-{} rules={} usable={} preferred={}",
                        item_.id, rules_.size(), autoTotal_,
                        preferredIndex < rules_.size() ? preferred : "none");
@@ -1015,6 +1034,8 @@ void DetailActivity::startAutoSearch() {
                     RuleQueryResult result;
                     if (const AnimekoPlaySource* animeko = findAnimekoSource(ctx->rules[idx])) {
                         result = queryAnimekoForSubject(http, *animeko, idx, ctx->item);
+                    } else if (isAnikotoEnglishRule(ctx->rules[idx])) {
+                        result = queryAnikotoEnglishForSubject(http, idx, ctx->item);
                     } else {
                         result = queryRuleForSubject(engine, ctx->rules[idx], idx, ctx->item);
                     }
@@ -1042,8 +1063,8 @@ void DetailActivity::applyRuleResult(size_t ruleIndex, RuleQueryResult result, b
     if (fromAuto) {
         ++autoDone_;
         if (!manualOverride_ && !autoDiscoverySettled_ && statusLabel_) {
-            statusLabel_->setText("正在自动检索规则源... (" + std::to_string(autoDone_) + "/" +
-                                  std::to_string(autoTotal_) + ")");
+            statusLabel_->setText(uiFormat("正在自动检索规则源... ({0}/{1})",
+                                           {std::to_string(autoDone_), std::to_string(autoTotal_)}));
         }
     }
     brls::Logger::info("RuleResult rule={} ok={} title=\"{}\" score={} roads={} error={}",
@@ -1076,8 +1097,9 @@ void DetailActivity::finalizeAutoSearch() {
         roads_.clear();
         if (roadBar_) roadBar_->clearViews();
         if (episodesBox_) episodesBox_->clearViews();
-        statusLabel_->setText("未找到可用的自动匹配源（已尝试 " + std::to_string(autoTotal_) +
-                              " 个），可在上方手动选择规则源重试");
+        statusLabel_->setText(uiFormat(
+            "未找到可用的自动匹配源（已尝试 {0} 个），可在上方手动选择规则源重试",
+            {std::to_string(autoTotal_)}));
         brls::Logger::warning("AutoSearch no eligible rule for subject-{}", item_.id);
         autoDiscoverySettled_ = true;
         refreshRuleChipStyles();
@@ -1104,9 +1126,11 @@ void DetailActivity::commitAutoChoice(size_t chosen, bool early) {
     const std::string preferred = LocalStore::instance().preferredRule(item_.id);
     const bool usedPreferred = !preferred.empty() && rules_[chosen].name == preferred;
     const auto& chosenSlot = slots_[chosen];
-    statusLabel_->setText(std::string(usedPreferred ? "已按偏好选择：" : "自动选择：") +
-                          rules_[chosen].name + " · 匹配「" + chosenSlot.result.matchedTitle +
-                          "」 · 共 " + std::to_string(chosenSlot.result.roads.size()) + " 条线路");
+    statusLabel_->setText(uiFormat(
+        usedPreferred ? "已按偏好选择：{0} · 匹配「{1}」 · 共 {2} 条线路"
+                      : "自动选择：{0} · 匹配「{1}」 · 共 {2} 条线路",
+        {rules_[chosen].name, chosenSlot.result.matchedTitle,
+         std::to_string(chosenSlot.result.roads.size())}));
     brls::Logger::info("AutoSearch selected rule={} title=\"{}\" match={} score={} roads={}",
                        rules_[chosen].name, chosenSlot.result.matchedTitle,
                        chosenSlot.result.match.kind == TitleMatchKind::Exact ? "exact" : "fuzzy",
@@ -1152,19 +1176,21 @@ void DetailActivity::displayRuleSlot(size_t index) {
     episodesBox_->clearViews();
     if (slot.state == RuleSlotState::Ready && !roads_.empty()) {
         renderRoad(0);
-        statusLabel_->setText("[" + rules_[index].name + "] 已匹配「" + slot.result.matchedTitle +
-                              "」 · 共 " + std::to_string(roads_.size()) + " 条线路");
+        statusLabel_->setText(uiFormat("[{0}] 已匹配「{1}」 · 共 {2} 条线路",
+                                       {rules_[index].name, slot.result.matchedTitle,
+                                        std::to_string(roads_.size())}));
     } else if (slot.state == RuleSlotState::Searching) {
-        statusLabel_->setText("[" + rules_[index].name + "] 正在搜索「" + item_.displayName() + "」...");
+        statusLabel_->setText(uiFormat("[{0}] 正在搜索「{1}」...",
+                                       {rules_[index].name, item_.displayName()}));
     } else {
         const std::string rawError =
             slot.result.error.empty() ? "未解析到播放线路" : slot.result.error;
         brls::Logger::warning("Rule {} failed: {}", rules_[index].name, rawError);
         const std::string message = friendlySourceError(rawError);
-        std::string text = "[" + rules_[index].name + "] " + message;
+        std::string text = "[" + rules_[index].name + "] " + uiText(message);
         if (rawError.find("验证码") == std::string::npos &&
             rawError.find("浏览器环境") == std::string::npos) {
-            text += "（点上方该规则可重试）";
+            text += uiText("（点上方该规则可重试）");
         }
         statusLabel_->setText(text);
     }
@@ -1178,7 +1204,8 @@ void DetailActivity::startSingleRuleQuery(size_t ruleIndex) {
     slots_[ruleIndex].result.ruleName = rules_[ruleIndex].name;
     refreshRuleChipStyles();
     if (statusLabel_) {
-        statusLabel_->setText("[" + rules_[ruleIndex].name + "] 正在搜索「" + item_.displayName() + "」...");
+        statusLabel_->setText(uiFormat("[{0}] 正在搜索「{1}」...",
+                                       {rules_[ruleIndex].name, item_.displayName()}));
     }
     auto alive = alive_;
     const size_t generation = searchGeneration_;
@@ -1190,6 +1217,8 @@ void DetailActivity::startSingleRuleQuery(size_t ruleIndex) {
         RuleQueryResult result;
         if (const AnimekoPlaySource* animeko = findAnimekoSource(rule)) {
             result = queryAnimekoForSubject(http, *animeko, ruleIndex, item);
+        } else if (isAnikotoEnglishRule(rule)) {
+            result = queryAnikotoEnglishForSubject(http, ruleIndex, item);
         } else {
             result = queryRuleForSubject(engine, rule, ruleIndex, item);
         }
@@ -1217,7 +1246,8 @@ void DetailActivity::onRuleClicked(size_t index) {
         if (roadBar_) roadBar_->clearViews();
         if (episodesBox_) episodesBox_->clearViews();
         if (statusLabel_) {
-            statusLabel_->setText("[" + rules_[index].name + "] 正在搜索「" + item_.displayName() + "」...");
+            statusLabel_->setText(uiFormat("[{0}] 正在搜索「{1}」...",
+                                           {rules_[index].name, item_.displayName()}));
         }
     } else {
         startSingleRuleQuery(index);
@@ -1256,7 +1286,8 @@ void DetailActivity::renderRoad(size_t roadIndex) {
             row = new brls::Box(brls::Axis::ROW);
             roadBar_->addView(row);
         }
-        const std::string label = roads_[i].name + " (" + std::to_string(roads_[i].episodes.size()) + "集)";
+        const std::string label = roads_[i].name + " (" +
+                                  std::to_string(roads_[i].episodes.size()) + uiText("集)");
         auto* chip = makeOptionChipButton(label, i == roadIndex, [this, i]() {
             renderRoad(i);
         });
@@ -1362,11 +1393,11 @@ void DetailActivity::playEpisode(const EpisodeItem& ep, const KazumiRule& rule) 
     resolvingEpisode_ = true;
     const std::string previousStatus = statusLabel_ ? statusLabel_->getFullText() : std::string();
     if (statusLabel_) {
-        statusLabel_->setText("正在解析「" + ep.title + "」播放地址" +
-                              (plan.size() > 1
-                                   ? "（失败自动换源，备选 " + std::to_string(plan.size() - 1) +
-                                         " 条）..."
-                                   : "..."));
+        statusLabel_->setText(
+            plan.size() > 1
+                ? uiFormat("正在解析「{0}」播放地址（失败自动换源，备选 {1} 条）...",
+                           {ep.title, std::to_string(plan.size() - 1)})
+                : uiFormat("正在解析「{0}」播放地址...", {ep.title}));
     }
     const BangumiItem item = item_;
     resolvePlaybackCandidates(
@@ -1401,6 +1432,23 @@ void DetailActivity::resolvePlaybackCandidates(
                                       stream.error);
                 continue;
             }
+            // English-source resolution promises a soft English track. Fetch
+            // and validate it before starting playback so a site layout change
+            // cannot silently produce a video with no usable English captions.
+            std::string subtitlePath;
+            SubtitleTrack subtitle;
+            if (!stream.subtitles.empty()) {
+                subtitle = stream.subtitles.front();
+                std::string subtitleError;
+                if (!prepareEnglishSubtitle(http, subtitle.url, stream.headers, &subtitlePath,
+                                            &subtitleError)) {
+                    lastError = uiFormat("英文字幕获取失败：{0}", {subtitleError});
+                    brls::Logger::warning(
+                        "PlayResolve english subtitle failed rule={} episode=\"{}\" error={}",
+                        candidate.ruleName, candidate.episodeTitle, subtitleError);
+                    continue;
+                }
+            }
             if (!*alive || TaskWorker::instance().isStopping()) return;
             brls::Logger::info("PlayResolve ok rule={} episode=\"{}\" attempt={} fallback={}",
                                candidate.ruleName, candidate.episodeTitle, attempt + 1,
@@ -1425,6 +1473,7 @@ void DetailActivity::resolvePlaybackCandidates(
             }
             brls::sync([this, alive, item, candidate, previousStatus,
                         stream = std::move(stream),
+                        subtitlePath = std::move(subtitlePath), subtitle,
                         onPlaybackFailed = std::move(onPlaybackFailed)]() mutable {
                 if (!*alive || TaskWorker::instance().isStopping()) return;
                 resolvingEpisode_ = false;
@@ -1446,6 +1495,9 @@ void DetailActivity::resolvePlaybackCandidates(
                 req.bgmSubjectId = item.id;
                 req.episode = candidate.episodeIndex;
                 req.startPositionSec = resume;
+                req.subtitlePath = std::move(subtitlePath);
+                req.subtitleLabel = subtitle.label.empty() ? "English" : subtitle.label;
+                req.subtitleLanguage = subtitle.language.empty() ? "en" : subtitle.language;
                 req.onPlaybackFailed = std::move(onPlaybackFailed);
                 brls::Application::pushActivity(new PlayerActivity(std::move(req)));
             });
@@ -1456,7 +1508,8 @@ void DetailActivity::resolvePlaybackCandidates(
             if (!*alive) return;
             resolvingEpisode_ = false;
             if (statusLabel_) {
-                statusLabel_->setText("取流失败：" + friendlySourceError(lastError));
+                statusLabel_->setText(
+                    uiFormat("取流失败：{0}", {uiText(friendlySourceError(lastError))}));
             }
         });
     });

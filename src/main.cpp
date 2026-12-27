@@ -13,6 +13,7 @@
 #include "core/bangumi.hpp"
 #include "core/danmaku_text.hpp"
 #include "core/image_accel.hpp"
+#include "core/i18n.hpp"
 #include "core/store.hpp"
 #include "core/worker.hpp"
 #include "pages/detail_activity.hpp"
@@ -67,6 +68,8 @@ int main(int /*argc*/, char* /*argv*/[]) {
 
     curl_global_init(CURL_GLOBAL_DEFAULT);
     kazumi::LocalStore::instance().load();
+    kazumi::setUiLanguage(
+        kazumi::uiLanguageFromCode(kazumi::LocalStore::instance().uiLanguageCode()));
     kazumi::ImageLoader::instance().setCacheCapacityMb(
         kazumi::LocalStore::instance().coverCacheSizeMb());
     kazumi::MpvCore::instance().setCacheBudgetMb(

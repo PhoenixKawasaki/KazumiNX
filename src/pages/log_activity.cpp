@@ -9,6 +9,7 @@
 #include "core/ui_typography.hpp"
 #include "view/theme.hpp"
 #include "view/touch.hpp"
+#include "view/localized_label.hpp"
 
 namespace kazumi {
 namespace {
@@ -29,7 +30,7 @@ brls::Box* makeLogActionRow(const std::string& id, const std::string& text,
     row->setHideHighlightBackground(true);
     row->setId(id);
 
-    auto* label = new brls::Label();
+    auto* label = new LocalizedLabel();
     label->setGrow(1.0f);
     label->setFontSize(typography::kBodyLarge);
     label->setTextColor(primaryTextColor());
@@ -74,7 +75,7 @@ brls::View* LogActivity::createContentView() {
     root->setAxis(brls::Axis::COLUMN);
     root->setPadding(24, 28, 24, 28);
 
-    auto* pageTitle = new brls::Label();
+    auto* pageTitle = new LocalizedLabel();
     pageTitle->setId("secondary-page-title");
     pageTitle->setFontSize(typography::kHeadlineLarge);
     pageTitle->setMarginBottom(6.0f);
@@ -82,7 +83,7 @@ brls::View* LogActivity::createContentView() {
     pageTitle->setText("运行日志");
     root->addView(pageTitle);
 
-    auto* subtitle = new brls::Label();
+    auto* subtitle = new LocalizedLabel();
     subtitle->setFontSize(typography::kBodyMedium);
     subtitle->setMarginBottom(material::spaceSm);
     subtitle->setTextColor(secondaryTextColor());
@@ -90,7 +91,7 @@ brls::View* LogActivity::createContentView() {
     subtitle->setText("last-run.log · 用于问题排查");
     root->addView(subtitle);
 
-    statusLabel_ = new brls::Label();
+    statusLabel_ = new LocalizedLabel();
     statusLabel_->setId("log-status");
     statusLabel_->setFontSize(typography::kBodySmall);
     statusLabel_->setMarginBottom(material::spaceMd);
@@ -120,8 +121,8 @@ brls::View* LogActivity::createContentView() {
                 out.close();
                 brls::Logger::info("Log exported bytes={} level={}", payload.size(), filterIndex_);
                 if (statusLabel_) {
-                    statusLabel_->setText("已导出 " + std::to_string(payload.size()) +
-                                          " 字节到 last-log-export.txt");
+                    statusLabel_->setText(uiFormat("已导出 {0} 字节到 last-log-export.txt",
+                                                   {std::to_string(payload.size())}));
                 }
                 brls::Logger::info("Log export status bytes={}", payload.size());
             } else {
@@ -144,7 +145,8 @@ brls::View* LogActivity::createContentView() {
             lineLimitIndex_ = (lineLimitIndex_ + 1) % 3;
             const size_t limit = logLineLimitForIndex(lineLimitIndex_);
             if (lineLimitLabel_) {
-                lineLimitLabel_->setText("行数上限：" + std::to_string(limit) + " 行");
+                lineLimitLabel_->setText(
+                    uiFormat("行数上限：{0} 行", {std::to_string(limit)}));
             }
             loadLogFile();
             refreshLogBody();
@@ -162,7 +164,7 @@ brls::View* LogActivity::createContentView() {
     bodyCard->setBorderColor(surfaceRaisedColor());
     bodyCard->setBorderThickness(1.0f);
 
-    bodyLabel_ = new brls::Label();
+    bodyLabel_ = new LocalizedLabel();
     bodyLabel_->setId("log-body");
     bodyLabel_->setFontSize(typography::kBodySmall);
     // Borealis Label::setLineHeight is a font-size multiplier, NOT pixels.
@@ -186,7 +188,7 @@ brls::View* LogActivity::createContentView() {
 void LogActivity::refreshLogBody() {
     static const char* kFilterNames[] = {"全部", "警告+错误", "仅错误"};
     if (filterLabel_) {
-        filterLabel_->setText(std::string("日志级别：") + kFilterNames[filterIndex_]);
+        filterLabel_->setText(uiText("日志级别：") + uiText(kFilterNames[filterIndex_]));
     }
     if (!bodyLabel_) return;
     const std::string filtered = rawLog_.empty() ? std::string{} : filterLogLines(rawLog_, filterIndex_);
@@ -201,8 +203,8 @@ void LogActivity::refreshLogBody() {
     }
     brls::Logger::info("Log filter result level={} bytes={}", filterIndex_, filtered.size());
     if (statusLabel_) {
-        statusLabel_->setText("显示 " + std::to_string(lines) + " 行 · 上限 " +
-                              std::to_string(limit) + " 行");
+        statusLabel_->setText(uiFormat("显示 {0} 行 · 上限 {1} 行",
+                                       {std::to_string(lines), std::to_string(limit)}));
     }
     brls::Logger::info("Log status lines={} limit={}", lines, limit);
 }

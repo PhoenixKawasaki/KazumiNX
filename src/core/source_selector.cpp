@@ -418,6 +418,17 @@ std::size_t chooseAutoSource(const std::vector<RuleQueryResult>& results,
 
 std::string friendlySourceError(const std::string& rawError) {
     if (rawError.empty()) return "未知错误，请点击该规则重试";
+    // Native English source errors are already localized and explain the
+    // precise reason (for example a missing English caption track), so keep
+    // that actionable text instead of collapsing it into a generic failure.
+    if (rawError.find("AnikotoTV") != std::string::npos ||
+        rawError.find("MegaPlay") != std::string::npos ||
+        rawError.find("英语") != std::string::npos ||
+        rawError.find("英語") != std::string::npos ||
+        rawError.find("英文字幕") != std::string::npos ||
+        rawError.find("English") != std::string::npos) {
+        return rawError;
+    }
     std::string lower = rawError;
     for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     auto has = [&lower](const char* text) { return lower.find(text) != std::string::npos; };

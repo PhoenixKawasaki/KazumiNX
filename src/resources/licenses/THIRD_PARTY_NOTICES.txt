@@ -19,6 +19,7 @@ Project references / fonts / UI framework
 - tweeny: MIT license. Full text: tweeny-MIT.txt.
 - Yoga: MIT license. Full text: Yoga-MIT.txt.
 - switch-libpulsar: MIT license. Full text: SwitchPulsar-LICENSE.md.
+- tiny-AES-c: public domain. Source: https://github.com/kokke/tiny-AES-c. Used only for MegaPlay source-pointer decryption.
 
 Runtime media / network / crypto libraries linked by the homebrew build
 - mpv / libmpv: GPL-2.0-or-later; playback is performed by mpv.

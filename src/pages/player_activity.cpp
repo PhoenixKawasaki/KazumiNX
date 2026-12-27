@@ -18,6 +18,7 @@
 #include "view/mpv_core.hpp"
 #include "view/theme.hpp"
 #include "view/video_view.hpp"
+#include "view/localized_label.hpp"
 
 namespace kazumi {
 namespace {
@@ -149,77 +150,6 @@ std::vector<DanmakuEntry> makeDemoDanmaku() {
 
 }  // namespace
 
-// Bottom-up water reservoir used by the buffering OSD. The fill level is the
-// current mpv cache-buffering percentage; wave motion reacts subtly to the
-// measured transfer rate. Drawn with the same translucent navy/neutral palette
-// as the rest of the player OSD.
-class LoadingPoolView : public brls::View {
-public:
-    void setLoadState(int percent, double bytesPerSecond) {
-        level_ = std::max(0, std::min(100, percent)) / 100.0f;
-        flow_ = static_cast<float>(std::max(0.0, bytesPerSecond));
-        invalidate();
-    }
-
-    void draw(NVGcontext* vg, float x, float y, float width, float height,
-              brls::Style, brls::FrameContext*) override {
-        constexpr float radius = 8.0f;
-        nvgSave(vg);
-        nvgScissor(vg, x, y, width, height);
-        nvgBeginPath(vg);
-        nvgRoundedRect(vg, x, y, width, height, radius);
-        nvgFillColor(vg, nvgRGBA(12, 16, 24, 175));
-        nvgFill(vg);
-
-        const float time = static_cast<float>(brls::getCPUTimeUsec()) / 1000000.0f;
-        const float flow = std::min(1.0f, std::log1p(flow_ / 65536.0f) / 8.0f);
-        const float phase = time * (2.2f + 2.8f * flow);
-        const float amplitude = 1.6f + 2.2f * flow;
-        const float displayLevel = std::max(level_, 0.035f);
-        const float surface = y + height * (1.0f - displayLevel);
-        nvgSave(vg);
-        nvgIntersectScissor(vg, x + 1.0f, y + 1.0f, width - 2.0f, height - 2.0f);
-        nvgBeginPath(vg);
-        nvgMoveTo(vg, x - 2.0f, surface);
-        for (float px = 0.0f; px <= width + 4.0f; px += 4.0f) {
-            const float nx = px / std::max(1.0f, width);
-            const float wave = std::sin(nx * 12.6f + phase) * amplitude +
-                               std::sin(nx * 22.0f - phase * 0.63f) * amplitude * 0.38f;
-            nvgLineTo(vg, x + px, surface + wave);
-        }
-        nvgLineTo(vg, x + width + 4.0f, y + height + 2.0f);
-        nvgLineTo(vg, x - 2.0f, y + height + 2.0f);
-        nvgClosePath(vg);
-        nvgFillColor(vg, nvgRGBA(180, 200, 220, 175));
-        nvgFill(vg);
-        // A few rising bubbles make the fill feel like water rather than a
-        // plain progress bar, even while the percentage is small.
-        for (int i = 0; i < 6; ++i) {
-            const float bx = x + width * (0.12f + 0.15f * static_cast<float>(i));
-            const float span = std::max(10.0f, y + height - surface - 5.0f);
-            const float rise = std::fmod(time * (9.0f + flow * 18.0f + i * 1.3f) + i * 17.0f,
-                                         span);
-            const float by = y + height - 4.0f - rise;
-            if (by < surface + 2.0f) continue;
-            nvgBeginPath(vg);
-            nvgCircle(vg, bx, by, 1.4f + (i % 3) * 0.55f);
-            nvgFillColor(vg, nvgRGBA(245, 248, 255, 140));
-            nvgFill(vg);
-        }
-        nvgRestore(vg);
-        nvgBeginPath(vg);
-        nvgRoundedRect(vg, x + 0.5f, y + 0.5f, width - 1.0f, height - 1.0f, radius);
-        nvgStrokeColor(vg, nvgRGBA(200, 214, 230, 64));
-        nvgStrokeWidth(vg, 1.0f);
-        nvgStroke(vg);
-        nvgRestore(vg);
-    }
-
-private:
-    float level_ = 0.0f;
-    float flow_ = 0.0f;
-};
-
 PlayerActivity::PlayerActivity(PlayRequest req)
     : req_(std::move(req)), lastPositionSec_(req_.startPositionSec) {
     brls::suppressAnalogStickNavigation = true;
@@ -266,13 +196,13 @@ brls::View* PlayerActivity::createContentView() {
     osdBox_->setPadding(16, 24, 16, 24);
     osdBox_->setBackgroundColor(nvgRGBA(12, 16, 24, 175));
 
-    titleLabel_ = new brls::Label();
+    titleLabel_ = new LocalizedLabel();
     titleLabel_->setFontSize(22);
     titleLabel_->setTextColor(nvgRGB(245, 248, 255));
     titleLabel_->setText(req_.title.empty() ? "KazumiNX Player" : req_.title);
     osdBox_->addView(titleLabel_);
 
-    statsLabel_ = new brls::Label();
+    statsLabel_ = new LocalizedLabel();
     statsLabel_->setFontSize(16);
     statsLabel_->setLineHeight(1.25f);
     statsLabel_->setMarginTop(3);
@@ -302,12 +232,12 @@ brls::View* PlayerActivity::createContentView() {
     seekNoticeBox_->setBorderColor(nvgRGBA(200, 214, 230, 64));
     seekNoticeBox_->setBorderThickness(1);
     seekNoticeBox_->setVisibility(brls::Visibility::GONE);
-    seekNoticeTitleLabel_ = new brls::Label();
+    seekNoticeTitleLabel_ = new LocalizedLabel();
     seekNoticeTitleLabel_->setFontSize(28);
     seekNoticeTitleLabel_->setLineHeight(1.20f);
     seekNoticeTitleLabel_->setTextColor(nvgRGB(248, 250, 255));
     seekNoticeBox_->addView(seekNoticeTitleLabel_);
-    seekNoticeDetailLabel_ = new brls::Label();
+    seekNoticeDetailLabel_ = new LocalizedLabel();
     seekNoticeDetailLabel_->setFontSize(18);
     seekNoticeDetailLabel_->setLineHeight(1.20f);
     seekNoticeDetailLabel_->setMarginTop(2);
@@ -316,8 +246,9 @@ brls::View* PlayerActivity::createContentView() {
     seekOverlay->addView(seekNoticeBox_);
     root->addView(seekOverlay);
 
-    // Buffering popup: a neutral translucent reservoir fills bottom-up with the
-    // mpv cache-buffering percentage while the speed reads out live.
+    // Buffering OSD in the style of the XVideos web player: the whole square is
+    // the progress bar. The completed lower part uses a denser neutral fill,
+    // while the pending upper part keeps the lighter base opacity.
     auto* bufferingOverlay = new brls::Box(brls::Axis::ROW);
     bufferingOverlay->setPositionType(brls::PositionType::ABSOLUTE);
     bufferingOverlay->setPositionTop(0);
@@ -329,31 +260,47 @@ brls::View* PlayerActivity::createContentView() {
     bufferingOverlay->setFocusable(false);
     bufferingPopup_ = new brls::Box(brls::Axis::COLUMN);
     bufferingPopup_->setId("player-buffering-popup");
-    bufferingPopup_->setAlignItems(brls::AlignItems::CENTER);
-    bufferingPopup_->setWidth(360);
-    bufferingPopup_->setPadding(14, 26, 14, 26);
-    bufferingPopup_->setBackgroundColor(nvgRGBA(12, 16, 24, 175));
+    bufferingPopup_->setWidth(224);
+    bufferingPopup_->setHeight(224);
+    bufferingPopup_->setCornerRadius(0.0f);
+    bufferingPopup_->setBackgroundColor(nvgRGBA(12, 16, 24, 80));
     bufferingPopup_->setBorderColor(nvgRGBA(200, 214, 230, 64));
     bufferingPopup_->setBorderThickness(1.0f);
     bufferingPopup_->setFocusable(false);
-    bufferingTitleLabel_ = new brls::Label();
-    bufferingTitleLabel_->setFontSize(24);
-    bufferingTitleLabel_->setLineHeight(1.2f);
-    bufferingTitleLabel_->setTextColor(nvgRGB(245, 248, 255));
-    bufferingTitleLabel_->setText("正在缓冲 0%");
-    bufferingPopup_->addView(bufferingTitleLabel_);
-    loadingPool_ = new LoadingPoolView();
-    loadingPool_->setMarginTop(8);
-    loadingPool_->setWidth(296);
-    loadingPool_->setHeight(42);
-    bufferingPopup_->addView(loadingPool_);
-    bufferingDetailLabel_ = new brls::Label();
-    bufferingDetailLabel_->setFontSize(16);
+    bufferingFill_ = new brls::Box();
+    bufferingFill_->setId("player-buffering-fill");
+    bufferingFill_->setPositionType(brls::PositionType::ABSOLUTE);
+    bufferingFill_->setPositionLeft(0);
+    bufferingFill_->setPositionBottom(0);
+    bufferingFill_->setWidthPercentage(100);
+    bufferingFill_->setHeightPercentage(0);
+    bufferingFill_->setBackgroundColor(nvgRGBA(12, 16, 24, 200));
+    bufferingFill_->setFocusable(false);
+    bufferingPopup_->addView(bufferingFill_);
+
+    auto* bufferingLabels = new brls::Box(brls::Axis::COLUMN);
+    bufferingLabels->setPositionType(brls::PositionType::ABSOLUTE);
+    bufferingLabels->setPositionTop(0);
+    bufferingLabels->setPositionLeft(0);
+    bufferingLabels->setWidthPercentage(100);
+    bufferingLabels->setHeightPercentage(100);
+    bufferingLabels->setAlignItems(brls::AlignItems::CENTER);
+    bufferingLabels->setJustifyContent(brls::JustifyContent::CENTER);
+    bufferingLabels->setFocusable(false);
+    bufferingTitleLabel_ = new LocalizedLabel();
+    bufferingTitleLabel_->setFontSize(42);
+    bufferingTitleLabel_->setLineHeight(1.05f);
+    bufferingTitleLabel_->setTextColor(nvgRGB(248, 250, 255));
+    bufferingTitleLabel_->setText("0%");
+    bufferingLabels->addView(bufferingTitleLabel_);
+    bufferingDetailLabel_ = new LocalizedLabel();
+    bufferingDetailLabel_->setFontSize(18);
     bufferingDetailLabel_->setLineHeight(1.2f);
-    bufferingDetailLabel_->setMarginTop(7);
-    bufferingDetailLabel_->setTextColor(nvgRGB(180, 200, 220));
-    bufferingDetailLabel_->setText("当前网速 测速中…");
-    bufferingPopup_->addView(bufferingDetailLabel_);
+    bufferingDetailLabel_->setMarginTop(4);
+    bufferingDetailLabel_->setTextColor(nvgRGB(200, 214, 230));
+    bufferingDetailLabel_->setText("测速中…");
+    bufferingLabels->addView(bufferingDetailLabel_);
+    bufferingPopup_->addView(bufferingLabels);
     bufferingPopup_->setVisibility(brls::Visibility::GONE);
     bufferingOverlay->addView(bufferingPopup_);
     root->addView(bufferingOverlay);
@@ -385,7 +332,7 @@ void PlayerActivity::buildBottomOsd(brls::Box* root) {
     statusRow->setJustifyContent(brls::JustifyContent::SPACE_BETWEEN);
     statusRow->setMarginBottom(4);
 
-    pauseBadge_ = new brls::Label();
+    pauseBadge_ = new LocalizedLabel();
     pauseBadge_->setFontSize(16);
     pauseBadge_->setLineHeight(1.25f);
     pauseBadge_->setTextColor(nvgRGB(255, 213, 79));
@@ -393,7 +340,7 @@ void PlayerActivity::buildBottomOsd(brls::Box* root) {
     pauseBadge_->setVisibility(brls::Visibility::GONE);
     statusRow->addView(pauseBadge_);
 
-    timeLabel_ = new brls::Label();
+    timeLabel_ = new LocalizedLabel();
     timeLabel_->setFontSize(16);
     timeLabel_->setLineHeight(1.25f);
     timeLabel_->setTextColor(nvgRGB(220, 230, 245));
@@ -456,7 +403,7 @@ void PlayerActivity::buildBottomOsd(brls::Box* root) {
     barHitBox_->addView(progressHandle_);
     panel->addView(barHitBox_);
 
-    hintLabel_ = new brls::Label();
+    hintLabel_ = new LocalizedLabel();
     hintLabel_->setFontSize(16);
     hintLabel_->setLineHeight(1.25f);
     hintLabel_->setMarginTop(2);
@@ -516,16 +463,15 @@ void PlayerActivity::seekRelativeWithOsd(double seconds) {
 
     MpvCore::instance().seekBy(seconds);
     if (seekNoticeBox_ && seekNoticeTitleLabel_ && seekNoticeDetailLabel_) {
-        char title[48];
-        if (seconds >= 0.0) {
-            std::snprintf(title, sizeof(title), "快进 +%.0f 秒", seconds);
-        } else {
-            std::snprintf(title, sizeof(title), "后退 %.0f 秒", -seconds);
-        }
+        char amount[24];
+        std::snprintf(amount, sizeof(amount), "%.0f", seconds >= 0.0 ? seconds : -seconds);
+        const std::string title = seconds >= 0.0
+                                      ? uiFormat("快进 +{0} 秒", {amount})
+                                      : uiFormat("后退 {0} 秒", {amount});
         char detail[96];
         std::snprintf(detail, sizeof(detail), "%s  →  %s", fmtTime(from).c_str(),
                       fmtTime(target).c_str());
-        seekNoticeTitleLabel_->setText(title);
+        seekNoticeTitleLabel_->setText(uiText(title));
         seekNoticeDetailLabel_->setText(detail);
         seekNoticeUntilMs_ = now + kSeekNoticeMs;
     }
@@ -548,7 +494,7 @@ void PlayerActivity::seekAbsoluteWithOsd(double targetSec) {
     if (duration > 0.0 && target > duration) target = duration;
     MpvCore::instance().seekAbsolute(target);
     if (seekNoticeBox_ && seekNoticeTitleLabel_ && seekNoticeDetailLabel_) {
-        const std::string title = "定位到 " + fmtTime(target);
+        const std::string title = uiText("定位到 ") + fmtTime(target);
         const std::string detail = fmtTime(from) + "  →  " + fmtTime(target);
         seekNoticeTitleLabel_->setText(title);
         seekNoticeDetailLabel_->setText(detail);
@@ -776,7 +722,7 @@ void PlayerActivity::onContentAvailable() {
         const auto st = MpvCore::instance().stats();
         volumeNoticeUntilMs_ = nowMs() + 1500.0;
         showGestureNotice(st.muted ? "已静音" : "已取消静音",
-                          "音量 " + std::to_string(static_cast<int>(st.volume + 0.5)) + "%");
+                          uiFormat("音量 {0}%", {std::to_string(static_cast<int>(st.volume + 0.5))}));
         brls::Logger::info("Player mute {}", st.muted ? "on" : "off");
         savePlayerPreferences();
         touchOsd();
@@ -819,7 +765,7 @@ void PlayerActivity::onContentAvailable() {
         MpvCore::instance().adjustVolume(5.0);
         const auto st = MpvCore::instance().stats();
         volumeNoticeUntilMs_ = nowMs() + 1500.0;
-        showGestureNotice("音量 " + std::to_string(static_cast<int>(st.volume + 0.5)) + "%",
+        showGestureNotice(uiFormat("音量 {0}%", {std::to_string(static_cast<int>(st.volume + 0.5))}),
                           st.muted ? "已静音" : "右半屏上下滑动调节");
         brls::Logger::info("Player volume {:.0f}", st.volume);
         savePlayerPreferences();
@@ -831,7 +777,7 @@ void PlayerActivity::onContentAvailable() {
         MpvCore::instance().adjustVolume(-5.0);
         const auto st = MpvCore::instance().stats();
         volumeNoticeUntilMs_ = nowMs() + 1500.0;
-        showGestureNotice("音量 " + std::to_string(static_cast<int>(st.volume + 0.5)) + "%",
+        showGestureNotice(uiFormat("音量 {0}%", {std::to_string(static_cast<int>(st.volume + 0.5))}),
                           st.muted ? "已静音" : "右半屏上下滑动调节");
         brls::Logger::info("Player volume {:.0f}", st.volume);
         savePlayerPreferences();
@@ -1012,13 +958,15 @@ void PlayerActivity::onContentAvailable() {
                 const double value = std::clamp(touchVerticalStartBrightness_ + upward, 0.2, 1.0);
                 videoView_->setBrightness(static_cast<float>(value));
                 brightnessNoticeUntilMs_ = nowMs() + 1500.0;
-                showGestureNotice("屏幕亮度 " + std::to_string(static_cast<int>(value * 100.0 + 0.5)) + "%",
+                showGestureNotice(uiFormat("屏幕亮度 {0}%",
+                                           {std::to_string(static_cast<int>(value * 100.0 + 0.5))}),
                                   "左半屏上下滑动调节亮度");
             } else {
                 const double value = std::clamp(touchVerticalStartVolume_ + upward * 100.0, 0.0, 100.0);
                 MpvCore::instance().setVolume(value);
                 volumeNoticeUntilMs_ = nowMs() + 1500.0;
-                showGestureNotice("音量 " + std::to_string(static_cast<int>(value + 0.5)) + "%",
+                showGestureNotice(uiFormat("音量 {0}%",
+                                           {std::to_string(static_cast<int>(value + 0.5))}),
                                   "右半屏上下滑动调节音量");
             }
             if (state.state == brls::GestureState::END) {
@@ -1050,7 +998,7 @@ void PlayerActivity::onContentAvailable() {
 
     std::string err;
     if (!MpvCore::instance().init(&err)) {
-        if (statsLabel_) statsLabel_->setText("mpv 初始化失败: " + err);
+        if (statsLabel_) statsLabel_->setText(uiFormat("mpv 初始化失败: {0}", {err}));
         return;
     }
     const PlayerPreferences prefs = LocalStore::instance().playerPreferences();
@@ -1082,6 +1030,15 @@ void PlayerActivity::onContentAvailable() {
     });
 
     MpvCore::instance().play(req_.url, req_.headers, req_.startPositionSec);
+    if (!req_.subtitlePath.empty() && prefs.englishSubtitles) {
+        MpvCore::instance().addSubtitle(req_.subtitlePath, req_.subtitleLabel,
+                                        req_.subtitleLanguage);
+        brls::Logger::info("Player English subtitle attached lang={} label={} source={}",
+                           req_.subtitleLanguage, req_.subtitleLabel,
+                           req_.subtitlePath.substr(req_.subtitlePath.rfind('/') + 1));
+    } else if (!req_.subtitlePath.empty()) {
+        brls::Logger::info("Player English subtitle attached=no preference=off");
+    }
     brls::Logger::info("Player opened subject={} ep={}", req_.bgmSubjectId, req_.episode);
     if (req_.startPositionSec > 0.0) {
         brls::Logger::info("Player resume subject-{} ep={} from {:.1f}s",
@@ -1135,18 +1092,17 @@ void PlayerActivity::updateOsd() {
             st.cacheSpeed, st.cacheTime, st.cacheBufferingState, st.pausedForCache);
         lastBufferingLogMs_ = now;
     }
-    if (bufferingPopup_ && bufferingTitleLabel_ && bufferingDetailLabel_ && loadingPool_) {
+    if (bufferingPopup_ && bufferingFill_ && bufferingTitleLabel_ && bufferingDetailLabel_) {
         const bool showBuffering = loadingNow && osdVisible_ && osdShown_;
         bufferingPopup_->setVisibility(showBuffering ? brls::Visibility::VISIBLE
                                                      : brls::Visibility::GONE);
         if (showBuffering) {
             const int percent = std::max(0, std::min(100, st.cacheBufferingState));
-            bufferingTitleLabel_->setText(playbackStarted_ ? "正在缓冲 " + std::to_string(percent) + "%"
-                                                            : "正在加载 " + std::to_string(percent) + "%");
-            std::string detail = "当前网速 " + fmtTransferRate(st.cacheSpeed);
-            if (st.cacheTime > 0.0) detail += " · 已缓冲至 " + fmtTime(st.cacheTime);
-            bufferingDetailLabel_->setText(detail);
-            loadingPool_->setLoadState(percent, st.cacheSpeed);
+            // No labels: the square itself is the bar, so only the two values
+            // remain inside it (percentage above, live transfer rate below).
+            bufferingTitleLabel_->setText(std::to_string(percent) + "%");
+            bufferingDetailLabel_->setText(fmtTransferRate(st.cacheSpeed));
+            bufferingFill_->setHeightPercentage(static_cast<float>(percent));
         }
     }
     if (playbackError != 0 || playbackFinished) {
@@ -1203,10 +1159,12 @@ void PlayerActivity::updateOsd() {
     if (seekNoticeBox_) {
         if (scrubbing_) {
             const double duration = st.duration > 0.0 ? st.duration : lastDurationSec_;
-            seekNoticeTitleLabel_->setText("拖动到 " + fmtTime(scrubPreviewSec_));
-            seekNoticeDetailLabel_->setText(duration > 0.0
-                ? "总时长 " + fmtTime(duration) + " · 松开确认"
-                : std::string("松开确认定位"));
+            seekNoticeTitleLabel_->setText(
+                uiFormat("拖动到 {0}", {fmtTime(scrubPreviewSec_)}));
+            seekNoticeDetailLabel_->setText(
+                duration > 0.0
+                    ? uiFormat("总时长 {0} · 松开确认", {fmtTime(duration)})
+                    : uiText("松开确认定位"));
             seekNoticeUntilMs_ = now + 1000.0;
         }
         seekNoticeBox_->setVisibility(!loadingNow && now < seekNoticeUntilMs_ ? brls::Visibility::VISIBLE
@@ -1224,72 +1182,78 @@ void PlayerActivity::updateOsd() {
     const bool dmOn = videoView_ && videoView_->danmaku().enabled();
     const size_t dmCount = videoView_ ? videoView_->danmaku().totalCount() : 0;
 
-    char buf[256];
+    auto numberText = [](double value, const char* format) {
+        char number[32];
+        std::snprintf(number, sizeof(number), format, value);
+        return std::string(number);
+    };
+    std::string statusText;
     if (playbackError != 0) {
         if (autoFallbackPending_) {
-            std::snprintf(buf, sizeof(buf), "当前线路无法播放，正在自动尝试其它来源...");
+            statusText = uiText("当前线路无法播放，正在自动尝试其它来源...");
         } else {
-            std::snprintf(buf, sizeof(buf),
-                          "播放失败：当前线路无法加载视频，请按 B 返回并更换线路或播放源");
+            statusText = uiText("播放失败：当前线路无法加载视频，请按 B 返回并更换线路或播放源");
         }
     } else if (playbackFinished) {
-        std::snprintf(buf, sizeof(buf), "播放完毕 · 按 B 返回选集");
+        statusText = uiText("播放完毕 · 按 B 返回选集");
     } else if (nowMs() < skipNoticeUntilMs_) {
         if (skipNoticeOutro_) {
-            std::snprintf(buf, sizeof(buf), "已跳过片尾 %.0f 秒", skipOutroSec_);
+            statusText =
+                uiFormat("已跳过片尾 {0} 秒", {numberText(skipOutroSec_, "%.0f")});
         } else {
-            std::snprintf(buf, sizeof(buf), "已跳过片头 %.0f 秒", skipIntroSec_);
+            statusText =
+                uiFormat("已跳过片头 {0} 秒", {numberText(skipIntroSec_, "%.0f")});
         }
     } else if (nowMs() < danmakuFontNoticeUntilMs_) {
-        std::snprintf(buf, sizeof(buf), "弹幕字号：%.0f%%",
-                      danmakuFontScaleForIndex(danmakuFontIndex_) * 100.0);
+        statusText = uiFormat(
+            "弹幕字号：{0}%",
+            {numberText(danmakuFontScaleForIndex(danmakuFontIndex_) * 100.0, "%.0f")});
     } else if (nowMs() < danmakuSpeedNoticeUntilMs_) {
-        std::snprintf(buf, sizeof(buf), "弹幕速度：%.1fx",
-                      danmakuSpeedForIndex(danmakuSpeedIndex_));
+        statusText =
+            uiFormat("弹幕速度：{0}x", {numberText(danmakuSpeedForIndex(danmakuSpeedIndex_), "%.1f")});
     } else if (nowMs() < danmakuNoticeUntilMs_) {
-        std::snprintf(buf, sizeof(buf), "弹幕透明度：%.0f%%",
-                      danmakuOpacityForIndex(danmakuOpacityIndex_) * 100.0);
+        statusText = uiFormat(
+            "弹幕透明度：{0}%",
+            {numberText(danmakuOpacityForIndex(danmakuOpacityIndex_) * 100.0, "%.0f")});
     } else if (nowMs() < volumeNoticeUntilMs_) {
-        std::snprintf(buf, sizeof(buf), st.muted ? "已静音 · 音量：%.0f%%"
-                                                 : "音量：%.0f%%",
-                      st.volume);
+        statusText = uiFormat(st.muted ? "已静音 · 音量：{0}%" : "音量：{0}%",
+                              {numberText(st.volume, "%.0f")});
     } else if (nowMs() < brightnessNoticeUntilMs_ && videoView_) {
-        std::snprintf(buf, sizeof(buf), "屏幕亮度：%.0f%%",
-                      videoView_->brightness() * 100.0f);
+        statusText = uiFormat("屏幕亮度：{0}%",
+                              {numberText(videoView_->brightness() * 100.0f, "%.0f")});
     } else if (loadingNow) {
         static const char spinner[] = {'|', '/', '-', '\\'};
         const char frame = spinner[static_cast<size_t>(now / 180.0) % 4];
-        std::string loading = playbackStarted_ ? "正在缓冲 " : "正在加载 ";
+        std::string loading = uiText(playbackStarted_ ? "正在缓冲 " : "正在加载 ");
         loading += frame;
         loading += "  ";
-        loading += " · " + fmtTransferRate(st.cacheSpeed);
+        loading += " · " + uiText(fmtTransferRate(st.cacheSpeed));
         if (st.pausedForCache && st.cacheBufferingState > 0) {
-            loading += " · 缓存 " + std::to_string(st.cacheBufferingState) + "%";
+            loading +=
+                uiFormat(" · 缓存 {0}%", {std::to_string(st.cacheBufferingState)});
         }
         if (st.cacheTime > st.timePos + 0.5) {
-            loading += " · 已缓冲至 " + fmtTime(st.cacheTime);
+            loading += uiText(" · 已缓冲至 ") + fmtTime(st.cacheTime);
         }
-        std::snprintf(buf, sizeof(buf), "%s", loading.c_str());
+        statusText = loading;
     } else if (debugStats_) {
         // R3 debug layer only; the default top OSD stays title + danmaku source.
-        std::snprintf(buf, sizeof(buf),
-                      "%s / %s | hwdec=%s | codec=%s | drop=%lld | 弹幕:%s(%zu)",
-                      fmtTime(st.timePos).c_str(),
-                      fmtTime(st.duration).c_str(),
-                      st.hwdec.empty() ? "-" : st.hwdec.c_str(),
-                      st.videoCodec.empty() ? "-" : st.videoCodec.c_str(),
-                      static_cast<long long>(st.droppedFrames + st.voDroppedFrames),
-                      dmOn ? danmakuSource_.c_str() : "关",
-                      dmCount);
+        statusText = uiFormat(
+            "{0} / {1} | hwdec={2} | codec={3} | drop={4} | 弹幕:{5}({6})",
+            {fmtTime(st.timePos), fmtTime(st.duration), st.hwdec.empty() ? "-" : st.hwdec,
+             st.videoCodec.empty() ? "-" : st.videoCodec,
+             std::to_string(st.droppedFrames + st.voDroppedFrames),
+             dmOn ? uiText(danmakuSource_) : uiText("关"), std::to_string(dmCount)});
     } else {
         if (!dmOn || danmakuSource_ != "加载中...") {
-            std::snprintf(buf, sizeof(buf), "弹幕：%s(%zu)",
-                          dmOn ? danmakuSource_.c_str() : "关", dmCount);
+            statusText = uiFormat("弹幕：{0}({1})",
+                                  {dmOn ? uiText(danmakuSource_) : uiText("关"),
+                                   std::to_string(dmCount)});
         } else {
-            std::snprintf(buf, sizeof(buf), "弹幕：加载中...");
+            statusText = uiText("弹幕：加载中...");
         }
     }
-    statsLabel_->setText(buf);
+    statsLabel_->setText(statusText);
 
     // 底部进度条与时间行
     if (bottomBox_) {
@@ -1301,18 +1265,19 @@ void PlayerActivity::updateOsd() {
         if (timeLabel_) {
             if (previewActive) {
                 timeLabel_->setText(fmtTime(shownPosition) + " / " + fmtTime(st.duration) +
-                                    (scrubbing_ ? " · 松开定位" : " · 正在定位…"));
+                                    (scrubbing_ ? uiText(" · 松开定位")
+                                                : uiText(" · 正在定位…")));
                 // Scrubbing uses the same neutral color as normal OSD time;
                 // seek/rewind feedback deliberately has no accent color.
                 timeLabel_->setTextColor(nvgRGB(220, 230, 245));
             } else {
                 std::string remain;
                 if (st.duration > shownPosition && st.duration > 0.0) {
-                    remain = " · 剩余 " + fmtTime(st.duration - shownPosition);
+                    remain = uiText(" · 剩余 ") + fmtTime(st.duration - shownPosition);
                 }
                 std::string cacheInfo;
                 if (st.cacheTime > st.timePos + 1.0 && st.duration > 0.0) {
-                    cacheInfo = " · 缓冲至 " + fmtTime(st.cacheTime);
+                    cacheInfo = uiText(" · 缓冲至 ") + fmtTime(st.cacheTime);
                 }
                 if (st.cacheSpeed > 0.0) {
                     cacheInfo += " · " + fmtTransferRate(st.cacheSpeed);

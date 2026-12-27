@@ -3,12 +3,13 @@
 #include <chrono>
 
 #include "view/danmaku_overlay.hpp"
+#include "view/localized_label.hpp"
 
 namespace kazumi {
 namespace {
 
 void addCaption(brls::Box* root, const std::string& text) {
-    auto* label = new brls::Label();
+    auto* label = new LocalizedLabel();
     label->setFontSize(17.0f);
     label->setHorizontalAlign(brls::HorizontalAlign::LEFT);
     label->setTextColor(nvgRGB(150, 204, 229));
@@ -20,7 +21,7 @@ void addCaption(brls::Box* root, const std::string& text) {
 
 void addLine(brls::Box* root, const std::string& text, float fontSize = 26.0f,
              brls::HorizontalAlign align = brls::HorizontalAlign::LEFT) {
-    auto* label = new brls::Label();
+    auto* label = new LocalizedLabel();
     label->setFontSize(fontSize);
     label->setWidthPercentage(100);
     label->setHorizontalAlign(align);
@@ -106,7 +107,7 @@ brls::View* EmojiPreviewActivity::createContentView() {
     root->setPadding(26.0f, 46.0f, 26.0f, 46.0f);
     root->setWidthPercentage(100);
 
-    auto* header = new brls::Label();
+    auto* header = new LocalizedLabel();
     header->setFontSize(34.0f);
     header->setHorizontalAlign(brls::HorizontalAlign::LEFT);
     header->setTextColor(nvgRGB(255, 220, 115));
@@ -136,7 +137,7 @@ brls::View* EmojiPreviewActivity::createContentView() {
 
     addCaption(root, "5  SINGLE LINE + 固定宽度截断：按 emoji run 计算省略号位置");
     {
-        auto* label = new brls::Label();
+        auto* label = new LocalizedLabel();
         label->setId("emoji-lab-truncated");
         label->setFontSize(26.0f);
         label->setWidth(950.0f);
@@ -148,7 +149,7 @@ brls::View* EmojiPreviewActivity::createContentView() {
 
     addCaption(root, "6  自动换行 · 固定宽度 · 混合宽度参与折行和逐行对齐");
     {
-        auto* label = new brls::Label();
+        auto* label = new LocalizedLabel();
         label->setId("emoji-lab-wrapped");
         label->setFontSize(25.0f);
         label->setWidth(980.0f);
@@ -161,7 +162,7 @@ brls::View* EmojiPreviewActivity::createContentView() {
 
     addCaption(root, "7  超宽 Label 滚动动画路径 · 字符与图案使用同一套混合宽度");
     {
-        auto* label = new brls::Label();
+        auto* label = new LocalizedLabel();
         label->setId("emoji-lab-scroll");
         label->setFontSize(26.0f);
         label->setWidth(760.0f);

@@ -11,6 +11,7 @@
 #include "view/touch.hpp"
 #include "view/icon_label.hpp"
 #include "view/ui_dialogs.hpp"
+#include "view/localized_label.hpp"
 
 namespace kazumi {
 namespace {
@@ -34,7 +35,7 @@ brls::View* makeSettingRow(const std::string& title, const std::string& subtitle
     auto* textCol = new brls::Box();
     textCol->setAxis(brls::Axis::COLUMN);
     textCol->setGrow(1.0f);
-    auto* titleLabel = new brls::Label();
+    auto* titleLabel = new LocalizedLabel();
     titleLabel->setFontSize(material::rowTitleFontSize);
     titleLabel->setTextColor(primaryTextColor());
     titleLabel->setText(title);
@@ -42,7 +43,7 @@ brls::View* makeSettingRow(const std::string& title, const std::string& subtitle
     if (outTitle) *outTitle = titleLabel;
 
     if (!subtitle.empty()) {
-        auto* subtitleLabel = new brls::Label();
+        auto* subtitleLabel = new LocalizedLabel();
         subtitleLabel->setFontSize(material::rowSubtitleFontSize);
         subtitleLabel->setMarginTop(material::rowSubtitleGap);
         subtitleLabel->setTextColor(secondaryTextColor());
@@ -65,55 +66,65 @@ void PlayerSettingsActivity::refreshSummary() {
     const auto prefs = LocalStore::instance().playerPreferences();
     if (summaryLabel_) {
         static const char* kSourceNames[] = {"自动合并全部", "优先弹弹play", "优先中转源"};
-        char buf[320];
-        std::snprintf(buf, sizeof(buf),
-                      "当前：音量 %.0f%% · 静音 %s · 弹幕 %.0f%%/%.1fx/%.0f%% · 区域 %.0f%% · 亮度 %.0f%% · 弹幕源 %s · 片头 %.0fs / 片尾 %.0fs",
-                      prefs.volume, prefs.muted ? "开" : "关", prefs.danmakuOpacity * 100.0,
-                      prefs.danmakuSpeed, prefs.danmakuFontScale * 100.0, prefs.danmakuArea * 100.0,
-                      prefs.brightness * 100.0, kSourceNames[prefs.danmakuSourceMode % 3],
-                      prefs.skipIntroSec, prefs.skipOutroSec);
-        summaryLabel_->setText(buf);
+        auto number = [](double value, const char* format) {
+            char buf[32];
+            std::snprintf(buf, sizeof(buf), format, value);
+            return std::string(buf);
+        };
+        summaryLabel_->setText(uiFormat(
+            "当前：音量 {0}% · 静音 {1} · 弹幕 {2}%/{3}x/{4}% · 区域 {5}% · 亮度 {6}% · 弹幕源 {7} · 片头 {8}s / 片尾 {9}s",
+            {number(prefs.volume, "%.0f"), uiText(prefs.muted ? "开" : "关"),
+             number(prefs.danmakuOpacity * 100.0, "%.0f"),
+             number(prefs.danmakuSpeed, "%.1f"), number(prefs.danmakuFontScale * 100.0, "%.0f"),
+             number(prefs.danmakuArea * 100.0, "%.0f"), number(prefs.brightness * 100.0, "%.0f"),
+             uiText(kSourceNames[prefs.danmakuSourceMode % 3]),
+             number(prefs.skipIntroSec, "%.0f"), number(prefs.skipOutroSec, "%.0f")}));
     }
     if (muteLabel_) muteLabel_->setText(prefs.muted ? "静音：开" : "静音：关");
+    if (subtitleLabel_) {
+        subtitleLabel_->setText(prefs.englishSubtitles ? "英文字幕：开" : "英文字幕：关");
+    }
     if (opacityLabel_) {
-        char buf[64];
-        std::snprintf(buf, sizeof(buf), "弹幕透明度：%.0f%%", prefs.danmakuOpacity * 100.0);
-        opacityLabel_->setText(buf);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.0f", prefs.danmakuOpacity * 100.0);
+        opacityLabel_->setText(uiFormat("弹幕透明度：{0}%", {buf}));
     }
     if (speedLabel_) {
-        char buf[64];
-        std::snprintf(buf, sizeof(buf), "弹幕速度：%.1fx", prefs.danmakuSpeed);
-        speedLabel_->setText(buf);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.1f", prefs.danmakuSpeed);
+        speedLabel_->setText(uiFormat("弹幕速度：{0}x", {buf}));
     }
     if (fontLabel_) {
-        char buf[64];
-        std::snprintf(buf, sizeof(buf), "弹幕字号：%.0f%%", prefs.danmakuFontScale * 100.0);
-        fontLabel_->setText(buf);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.0f", prefs.danmakuFontScale * 100.0);
+        fontLabel_->setText(uiFormat("弹幕字号：{0}%", {buf}));
     }
     if (areaLabel_) {
-        char buf[64];
-        std::snprintf(buf, sizeof(buf), "弹幕显示区域：%.0f%%", prefs.danmakuArea * 100.0);
-        areaLabel_->setText(buf);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.0f", prefs.danmakuArea * 100.0);
+        areaLabel_->setText(uiFormat("弹幕显示区域：{0}%", {buf}));
     }
     if (brightnessLabel_) {
-        char buf[64];
-        std::snprintf(buf, sizeof(buf), "亮度：%.0f%%", prefs.brightness * 100.0);
-        brightnessLabel_->setText(buf);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.0f", prefs.brightness * 100.0);
+        brightnessLabel_->setText(uiFormat("亮度：{0}%", {buf}));
     }
     if (danmakuSourceLabel_) {
         static const char* kNames[] = {"自动合并全部", "优先弹弹play", "优先中转源"};
-        danmakuSourceLabel_->setText(std::string("弹幕源：") +
-                                      kNames[prefs.danmakuSourceMode % 3]);
+        danmakuSourceLabel_->setText(uiText("弹幕源：") +
+                                      uiText(kNames[prefs.danmakuSourceMode % 3]));
     }
     if (skipIntroLabel_) {
-        char buf[64];
-        std::snprintf(buf, sizeof(buf), "跳过片头：%.0f 秒", prefs.skipIntroSec);
-        skipIntroLabel_->setText(prefs.skipIntroSec <= 0.0 ? "跳过片头：关" : buf);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.0f", prefs.skipIntroSec);
+        skipIntroLabel_->setText(prefs.skipIntroSec <= 0.0 ? std::string("跳过片头：关")
+                                                           : uiFormat("跳过片头：{0} 秒", {buf}));
     }
     if (skipOutroLabel_) {
-        char buf[64];
-        std::snprintf(buf, sizeof(buf), "跳过片尾：%.0f 秒", prefs.skipOutroSec);
-        skipOutroLabel_->setText(prefs.skipOutroSec <= 0.0 ? "跳过片尾：关" : buf);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.0f", prefs.skipOutroSec);
+        skipOutroLabel_->setText(prefs.skipOutroSec <= 0.0 ? std::string("跳过片尾：关")
+                                                           : uiFormat("跳过片尾：{0} 秒", {buf}));
     }
 }
 
@@ -128,7 +139,7 @@ brls::View* PlayerSettingsActivity::createContentView() {
     root->setPadding(material::spaceXl, material::spaceXxl,
                      material::spaceXl, material::spaceXxl);
 
-    auto* pageTitle = new brls::Label();
+    auto* pageTitle = new LocalizedLabel();
     pageTitle->setId("secondary-page-title");
     pageTitle->setFontSize(typography::kHeadlineLarge);
     pageTitle->setMarginBottom(6.0f);
@@ -136,7 +147,7 @@ brls::View* PlayerSettingsActivity::createContentView() {
     pageTitle->setText("播放与弹幕设置");
     root->addView(pageTitle);
 
-    summaryLabel_ = new brls::Label();
+    summaryLabel_ = new LocalizedLabel();
     summaryLabel_->setFontSize(typography::kBodyMedium);
     summaryLabel_->setMarginBottom(14);
     summaryLabel_->setTextColor(secondaryTextColor());
@@ -178,6 +189,17 @@ brls::View* PlayerSettingsActivity::createContentView() {
     }, &muteLabel_);
     mute->setId("ps-mute");
     root->addView(mute);
+
+    auto* subtitles = makeSettingRow(
+        "英文字幕：开",
+        "仅对自带 English 软字幕的英文源生效；关闭后不自动挂载字幕", [this, change]() {
+            change([](PlayerPreferences& p) { p.englishSubtitles = !p.englishSubtitles; });
+            brls::Logger::info("Player settings English subtitles {}",
+                               LocalStore::instance().playerPreferences().englishSubtitles ? "on"
+                                                                                           : "off");
+        }, &subtitleLabel_);
+    subtitles->setId("ps-english-subtitles");
+    root->addView(subtitles);
 
     auto* opacity = makeSettingRow(
         "弹幕透明度：100%", "100% / 70% / 40% 循环", [this, change]() {

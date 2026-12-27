@@ -10,6 +10,7 @@
 #include "core/bangumi.hpp"
 #include "core/bangumi_sync.hpp"
 #include "core/animeko_playback_source.hpp"
+#include "core/anikoto_english_source.hpp"
 #include "core/animeko_danmaku_parse.hpp"
 #include "core/chinese_conversion.hpp"
 #include "core/color_emoji_table.hpp"
@@ -21,6 +22,7 @@
 #include "core/danmaku_source.hpp"
 #include "core/danmaku_text.hpp"
 #include "core/image_accel.hpp"
+#include "core/i18n.hpp"
 #include "core/player_math.hpp"
 #include "core/resolver.hpp"
 #include "core/rule_update.hpp"
@@ -30,6 +32,7 @@
 #include "core/rule_engine.hpp"
 #include "core/source_selector.hpp"
 #include "core/store.hpp"
+#include "core/subtitle_cache.hpp"
 #include "core/timeline_filter.hpp"
 #include "core/ui_layout.hpp"
 #include "core/ui_typography.hpp"
@@ -1987,6 +1990,135 @@ void testBangumiAuthAndRuleImport() {
     std::filesystem::remove_all(dir);
 }
 
+void testAnikotoEnglishSource() {
+    using namespace kazumi;
+    const std::string searchHtml = R"(
+        <a class="name d-title" href="https://anikototv.bz/watch/frieren-c6fbj/ep-1">Frieren: Beyond Journey&#039;s End</a>
+        <a class="name d-title" href="/watch/frieren-s2-cp7ym/ep-1">Frieren Season 2</a>
+        <a class="poster" href="/watch/should-not-leak/ep-1">Poster</a>
+    )";
+    const auto hits = parseAnikotoSearchHtml(searchHtml, "https://anikototv.to");
+    EXPECT(hits.size() == 2);
+    EXPECT(hits[0].title == "Frieren: Beyond Journey's End");
+    EXPECT(hits[0].detailUrl == "https://anikototv.bz/watch/frieren-c6fbj/ep-1");
+    EXPECT(hits[1].detailUrl == "https://anikototv.to/watch/frieren-s2-cp7ym/ep-1");
+
+    EXPECT(parseAnikotoWatchAnimeId(
+               R"(<html><div id="watch-main" class="watch" data-id="6351" data-ep-name="1"></div></html>)") ==
+           "6351");
+    EXPECT(parseAnikotoWatchAnimeId("<div class='page'></div>").empty());
+
+    const std::string episodesHtml = R"(
+        <li title="The Journey&#39;s End"><a href="#" data-num="1" data-sub="1" data-dub="1"
+          data-ids="FIRST_IDS"><b>1</b><span class="d-title">The Journey&#39;s End</span></a></li>
+        <li title="Second"><a href="#" data-num="2" data-sub="1" data-ids="SECOND_IDS"><b>2</b>
+          <span class="d-title">Second</span></a></li>
+    )";
+    std::string error;
+    const auto episodes = parseAnikotoEpisodeHtml(episodesHtml, &error);
+    EXPECT(error.empty() && episodes.size() == 2);
+    EXPECT(episodes[0].number == 1 && episodes[0].hasSub &&
+           episodes[0].dataIds == "FIRST_IDS");
+    EXPECT(episodes[0].title == "Episode 1 · The Journey's End");
+    EXPECT(episodes[1].number == 2 && episodes[1].title == "Episode 2 · Second");
+
+    const std::string serversHtml = R"(
+        <div class="servers"><div class="type" data-type="sub">
+          <ul><li data-link-id="sublink">Vidstream-2</li><li data-link-id="sub2">HD-2</li></ul>
+        </div><div class="type" data-type="dub">
+          <ul><li data-link-id="dublink">Vidstream-2</li></ul>
+        </div></div>
+    )";
+    const auto servers = parseAnikotoServerHtml(serversHtml);
+    EXPECT(servers.size() == 3);
+    EXPECT(servers[0].type == "sub" && servers[0].name == "Vidstream-2" &&
+           servers[0].linkId == "sublink");
+    EXPECT(servers[2].type == "dub" && servers[2].linkId == "dublink");
+
+    EXPECT(parseAnikotoEmbedDataId(
+               R"(<div id="player" class="player" data-id="13461"></div>)") == "13461");
+
+    // Real live payload captured from MegaPlay. It exercises AES-256-CBC,
+    // PKCS#7 unpadding, URL-safe base64, and the nested encrypted JSON.
+    const std::string sourceJson =
+        R"({"enc":"wdeBruh3qqn_i5wUNnyaPeszCWOSwpWUeahtm-fVxGZ7EdhihXYXEf7s3JevTkaYzf-lUIPeknVQl3E8YH09IIieJ4VUQ9pi6ZGE6wLrlQp4ls-7GVHjUemEA_sXx6guTExw97Z1zBlosM_nM9J5L3aamKq5w03EqPvrwo-yImc","tracks":[{"kind":"captions","label":"Arabic","file":"https://cdn.example/ara.vtt"},{"kind":"captions","label":"English","file":"https://cdn.example/eng.vtt"}]})";
+    const auto payload = parseMegaPlaySourceJson(sourceJson);
+    EXPECT(payload.ok());
+    EXPECT(payload.videoUrl ==
+           "https://fetch1.nexabloom.top/anime/bb6d2babd7797d94d8f4a8600bc9b44e/"
+           "b7d51fb7e838ee9b60dcdb34b953bc07/master.m3u8");
+    EXPECT(payload.subtitles.size() == 1 && payload.subtitles[0].label == "English" &&
+           payload.subtitles[0].language == "en" &&
+           payload.subtitles[0].url == "https://cdn.example/eng.vtt");
+
+    const auto withoutEnglish = parseMegaPlaySourceJson(
+        R"({"sources":{"file":"https://cdn.example/master.m3u8"},"tracks":[{"kind":"captions","label":"Spanish","file":"https://cdn.example/spa.vtt"}]})");
+    EXPECT(!withoutEnglish.ok());
+    EXPECT(withoutEnglish.error.find("英语") != std::string::npos);
+    EXPECT(decryptMegaPlayEncryptedSource("not-a-valid-cipher").empty());
+
+    const auto rule = makeAnikotoEnglishRule();
+    EXPECT(isAnikotoEnglishRule(rule));
+    EXPECT(std::string(rule.name).find("English") != std::string::npos);
+
+    const std::string subtitleUrl = "https://cdn.example/subtitles/eng-2.vtt";
+    EXPECT(subtitleCacheFileName(subtitleUrl) == subtitleCacheFileName(subtitleUrl));
+    EXPECT(subtitleCacheFileName(subtitleUrl).size() == 20);
+    EXPECT(subtitleCachePath(subtitleUrl).find("sdmc:/switch/KazumiNX/cache/subtitles/") == 0);
+    EXPECT(looksLikeVttSubtitle("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n"));
+    EXPECT(looksLikeVttSubtitle("\xEF\xBB\xBF\r\nWEBVTT\r\n\r\n00:01.000 --> 00:02.000\r\nHi\r\n"));
+    EXPECT(!looksLikeVttSubtitle("<html>challenge</html>"));
+    EXPECT(!looksLikeVttSubtitle("WEBVTT\n\nno cues"));
+}
+
+void testUiLanguagesAndPersistence() {
+    using namespace kazumi;
+    setUiLanguage(UiLanguage::ZhHans);
+    EXPECT(uiLanguage() == UiLanguage::ZhHans);
+    EXPECT(uiLanguageName(uiLanguage()) == std::string("简体中文"));
+    EXPECT(uiText("外观") == "外观");
+    EXPECT(uiText("Anime title 进击的巨人") == "Anime title 进击的巨人");
+
+    setUiLanguage(nextUiLanguage(UiLanguage::ZhHans));
+    EXPECT(uiLanguage() == UiLanguage::ZhHant);
+    EXPECT(uiLanguageCode(uiLanguage()) == std::string("zh-Hant"));
+    EXPECT(uiText("外观") == "外觀");
+    EXPECT(uiText("分类：{0}").rfind("分類：", 0) == 0);
+    EXPECT(uiFormat("分类：{0}", {"在看"}) == "分類：在看");
+    EXPECT(uiText("还没有词条的番剧标题") == "還沒有詞條的番劇標題");
+
+    setUiLanguage(nextUiLanguage(UiLanguage::ZhHant));
+    EXPECT(uiLanguage() == UiLanguage::English);
+    EXPECT(uiLanguageCode(uiLanguage()) == std::string("en"));
+    EXPECT(uiText("外观") == "Appearance");
+    EXPECT(uiText("界面语言：{0}") == "Interface language: {0}");
+    EXPECT(uiFormat("界面语言：{0}", {"English"}) == "Interface language: English");
+    EXPECT(uiFormat("分类：{0}", {"在看"}) == "Collection: 在看");
+    EXPECT(uiText("Anime title 进击的巨人") == "Anime title 进击的巨人");
+    EXPECT(uiLanguageFromCode("zh-TW") == UiLanguage::ZhHant);
+    EXPECT(uiLanguageFromCode("en-US") == UiLanguage::English);
+    EXPECT(uiLanguageFromCode("unknown") == UiLanguage::ZhHans);
+    setUiLanguage(UiLanguage::ZhHans);
+
+    auto& store = LocalStore::instance();
+    store.loadFromJsonString("{}");
+    EXPECT(store.uiLanguageCode() == "zh-Hans");
+    store.setUiLanguageCode("zh-Hant");
+    EXPECT(store.loadFromJsonString(store.toJsonString()));
+    EXPECT(store.uiLanguageCode() == "zh-Hant");
+    store.setUiLanguageCode("en");
+    EXPECT(store.loadFromJsonString(store.toJsonString()));
+    EXPECT(store.uiLanguageCode() == "en");
+    store.setUiLanguageCode("fr");
+    EXPECT(store.uiLanguageCode() == "en");
+    auto subtitlePrefs = store.playerPreferences();
+    subtitlePrefs.englishSubtitles = false;
+    store.savePlayerPreferences(subtitlePrefs);
+    EXPECT(store.loadFromJsonString(store.toJsonString()));
+    EXPECT(!store.playerPreferences().englishSubtitles);
+    store.loadFromJsonString("{}");
+}
+
 int main() {
     testBangumiFallback();
     testBangumiCalendar();
@@ -2008,6 +2140,8 @@ int main() {
     testLocalStore();
     testBangumiAuthAndRuleImport();
     testUiLayout();
+    testAnikotoEnglishSource();
+    testUiLanguagesAndPersistence();
 
     if (gFailures == 0) {
         std::cout << "[PASS] all kazumi_core tests passed\n";

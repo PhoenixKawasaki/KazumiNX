@@ -12,13 +12,16 @@
 namespace kazumi {
 
 class VideoView;
-class LoadingPoolView;
 
 struct PlayRequest {
     std::string title;
     std::string subjectName;  // 番剧名（弹幕源关键词搜索兜底用）
     std::string url;
     HeaderList headers;
+    // Pre-validated English VTT cached on SD. Empty for ordinary sources.
+    std::string subtitlePath;
+    std::string subtitleLabel;
+    std::string subtitleLanguage;
     int bgmSubjectId = 0;
     int episode = 1;
     double startPositionSec = 0.0;
@@ -101,9 +104,9 @@ private:
     brls::Label* seekNoticeTitleLabel_ = nullptr;
     brls::Label* seekNoticeDetailLabel_ = nullptr;
     brls::Box* bufferingPopup_ = nullptr;
+    brls::Box* bufferingFill_ = nullptr;
     brls::Label* bufferingTitleLabel_ = nullptr;
     brls::Label* bufferingDetailLabel_ = nullptr;
-    LoadingPoolView* loadingPool_ = nullptr;
     double seekNoticeUntilMs_ = 0.0;
     bool scrubbing_ = false;
     double scrubPreviewSec_ = 0.0;
