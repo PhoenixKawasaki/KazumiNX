@@ -26,6 +26,7 @@
 #include "pages/player_settings_activity.hpp"
 #include "view/image_loader.hpp"
 #include "view/icon_label.hpp"
+#include "view/mpv_core.hpp"
 #include "view/theme.hpp"
 #include "view/touch.hpp"
 #include "view/ui_dialogs.hpp"
@@ -1369,6 +1370,7 @@ brls::View* MainActivity::buildProfileTab() {
             const int next = kCoverCacheOptions[(index + 1) % 5];
             LocalStore::instance().setCoverCacheSizeMb(next);
             ImageLoader::instance().setCacheCapacityMb(next);
+            MpvCore::instance().setCacheBudgetMb(next);
             if (*cacheTitleSlot) (*cacheTitleSlot)->setText(cacheLabelText(next));
             brls::Logger::info("Cover cache setting={}MB", next);
         }, &cacheTitle, false);

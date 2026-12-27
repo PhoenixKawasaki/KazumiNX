@@ -2,12 +2,12 @@
 
 ## 当前版本
 
-- 版本：**0.14.3**
+- 版本：**0.14.5**
 - 作者：**Kazumi contributors / Animeko contributors / PhoenixKawasaki**
 - 标题：**KazumiNX**
-- 定义源：`CMakeLists.txt` 的 `project(KazumiNX VERSION 0.14.3 ...)`
+- 定义源：`CMakeLists.txt` 的 `project(KazumiNX VERSION 0.14.5 ...)`
 - 显示版本：`KAZUMI_DISPLAY_VERSION = ${PROJECT_VERSION}`，不带 alpha/dev 后缀。
-- NACP：`nacptool --create KazumiNX "Kazumi contributors / Animeko contributors / PhoenixKawasaki" 0.14.3`。
+- NACP：`nacptool --create KazumiNX "Kazumi contributors / Animeko contributors / PhoenixKawasaki" 0.14.5`。
 - Sphaira / hbmenu 读取 NRO 资产内嵌 NACP，可看到标题、版本、作者；“关于 KazumiNX”同样使用 `KAZUMI_VERSION`。
 
 ## 0.x.x 规范
@@ -44,6 +44,7 @@
 | 0.12.1 | PATCH观感回调：保留16px可读性，但56px统一触控下限在密排筛选区造成“大键帽”与空白过多；密集控件热区下限回调48px、刷新按钮112×48、RangeSlider热区40px（全轨可拖）、OSD进度热区恢复44px；保留放大的文字、手动输入按钮可读性和全部单轨双thumb视觉 |
 | 0.11.1 | PATCH/用户方向：从0.11观感基线回退0.12全部字号/触控尺寸试验；搜索页只保留搜索框、搜索记录、清空搜索记录，移除筛选/热门词/单条×；重排为搜索框→结果反馈→搜索记录→清空，加载更多复用推荐的Expanded主色按钮+居中页脚；追番与历史中每张追番卡/观看记录卡内嵌44px垃圾桶按钮（收藏卡封面上、历史行右侧），单独确认删除互不影响。 |
 | 0.11.2 | PATCH：搜索记录恢复紧凑×按钮逐条删除（与历史词chip同字号/同padding/同高，不用醒目红色）；追番卡片恢复干净无删除按钮；只有观看历史用垃圾桶，独立右侧中性窄栏，背景/描边同卡片、高度114px与左侧观看历史卡完全一致，图标保持33px(原22的1.5x)；D-pad搜索词→×、观看历史卡→垃圾桶可真实选中删除。作者改为Kazumi contributors / Animeko contributors / PhoenixKawasaki；“关于 KazumiNX”可选中点开弹窗，显示源项目Kazumi地址、参考项目Animeko与wiliwili地址，并内置可滚动完整GPLv3。 |
+| 0.14.5 | PATCH：L/R恢复为仅短按±5秒、长按不再加速拖动；缓冲卡顿显示居中水池OSD弹窗，按cache-buffering-state水位填充、波浪/气泡随实时网速变化，颜色与半透明沿用普通OSD；封面缓存新增SD持久层并共享档位给mpv视频demuxer预读（0/20/50维持视频基础64/32MiB，100→100/50，200→200/100）；Release只上传无版本名KazumiNX.nro，GitHub自动生成源码包，README全英文。 |
 | 0.14.3 | PATCH：播放时禁用左右摇杆的导航/音量/快进映射（保留D-pad）；最终控制：ZL/ZR禁用；L/R仅短按±5秒（取消长按拖动）；←/→短按不跳转、按住连续拖动并松手一次性绝对定位，左右同按取消；缓冲时中心OSD弹窗按cache-buffering-state水位填充并显示实时网速/缓存时间，波浪速度随网速变化，颜色透明度沿用普通OSD；封面缓存增加共享容量的SD持久化层（sdmc:/switch/KazumiNX/cache/covers，内存+磁盘各按所选MB上限，磁盘按mtime淘汰），提高容量不再视为提速档位，容量只是缓存命中上限；手指拖进度条或横滑屏幕时居中弹窗显示拖动到的时间/总时长/松开确认；OSD右上角不保留退出按钮（按反馈删除）；继承0.14.1时间表/历史海报放大与长条收窄、搜索隐藏焦点修复；从详情更改追番分类返回时主界面onResume立即重建当前分类（保留选中标签），无需切换栏目刷新；修正P1与本地状态数值映射（P1 2=看过/3=在看 → 本地2=在看/3=看过），上传PUT再逆映射，修复两类目内容颠倒；写入改回Bangumi官方V0 `POST /v0/users/-/collections/{id}`（按参考客户端BangumiNet实际保存流程），同步冲突改为比较时间戳：读取P1 interest.updatedAt，本地手动修改/远端同步各存favoriteUpdatedAt（Unix秒）；远端更新则更新本地，本地更新或相同则保留本地并重试上传，旧版无时间戳的本地记录让位于有时间戳的远端。取消追番写持久化favoriteRemovedAt墓碑并立即DELETE，远端列表若仍有该条只重试删除、不再拉回；重新加入时清除墓碑；从详情返回时也触发同步重试未成功的写入/删除。新增scripts/publish_github_release.ps1可自动清理打包源码并原地替换Release资产（非绝对离线保证，但本地意图持久保存并幂等重试）。 封面内存缓存从64条改为字节上限：ByteCoverCache严格限制已缓存编码数据，选项0/20/50/100/200MB（默认50，0关闭），「我的」新增封面缓存行可循环切换并即时setCapacityBytes；容量下降立刻FIFO逐出旧项，设置随store持久化。README为英文版。发布流程改为仅上传NRO；源码由GitHub根据Release标签自动生成Source code (zip/tar.gz)，不再本地打包或上传source.zip，发布脚本会清理旧的手工源码附件。 |
 | 0.14.1 | PATCH：时间表/历史记录横向长条海报64×90→80×112，条高131.1→124、上下内边距12→4；增强搜索页隐藏加载更多控件的焦点隔离（Footer与子按钮均不可聚焦）；包含0.14.0五分类追番与历史标签、搜索焦点修复。 |
 | 0.14.0 | MINOR：追番页采用Animeko式五分类（想看/在看/看过/搁置/抛弃）+历史记录，六标签横向排布（参考每日放送星期按钮）；收藏状态持久化；详情页可切换分类并同步；修复搜索页隐藏的加载更多按钮仍可被方向键聚焦导致的残留光标；包含0.13.0的ECH图片/Bangumi P1当前用户收藏/去dock/许可证/触摸OSD等修复。 |

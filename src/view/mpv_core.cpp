@@ -118,8 +118,12 @@ bool MpvCore::init(std::string* error) {
     setOpt(handle_, "vd-lavc-dr", "no");
 
     setOpt(handle_, "cache", "yes");
-    setOpt(handle_, "demuxer-max-bytes", "64MiB");
-    setOpt(handle_, "demuxer-max-back-bytes", "32MiB");
+    const int forwardMb = std::max(64, cacheBudgetMb_);
+    const int backMb = std::max(32, cacheBudgetMb_ / 2);
+    const std::string forwardOpt = std::to_string(forwardMb) + "MiB";
+    const std::string backOpt = std::to_string(backMb) + "MiB";
+    setOpt(handle_, "demuxer-max-bytes", forwardOpt.c_str());
+    setOpt(handle_, "demuxer-max-back-bytes", backOpt.c_str());
     setOpt(handle_, "tls-ca-file", "romfs:/cacert.pem");
     setOpt(handle_, "tls-verify", "no");
 
@@ -297,6 +301,19 @@ void MpvCore::setMuted(bool muted) {
     if (!handle_) return;
     int value = muted ? 1 : 0;
     mpv_set_property(handle_, "mute", MPV_FORMAT_FLAG, &value);
+}
+
+void MpvCore::setCacheBudgetMb(int megabytes) {
+    cacheBudgetMb_ = std::max(0, megabytes);
+    if (!handle_) return;
+    const int forwardMb = std::max(64, cacheBudgetMb_);
+    const int backMb = std::max(32, cacheBudgetMb_ / 2);
+    const std::string forward = std::to_string(forwardMb) + "MiB";
+    const std::string back = std::to_string(backMb) + "MiB";
+    mpv_set_property_string(handle_, "demuxer-max-bytes", forward.c_str());
+    mpv_set_property_string(handle_, "demuxer-max-back-bytes", back.c_str());
+    brls::Logger::info("Mpv cache budget tier={}MB forward={}MiB back={}MiB", cacheBudgetMb_,
+                       forwardMb, backMb);
 }
 
 PlayerStats MpvCore::stats() const {

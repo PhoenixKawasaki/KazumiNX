@@ -56,6 +56,8 @@ public:
     void toggleMute();
     void setVolume(double volume);
     void setMuted(bool muted);
+    // Share the configured cache tier with mpv's forward/back demux buffers.
+    void setCacheBudgetMb(int megabytes);
 
     [[nodiscard]] PlayerStats stats() const;
     // Last mpv END_FILE error code (0 while loading or playing normally).
@@ -77,6 +79,7 @@ private:
     std::thread eventThread_;
     std::atomic<bool> running_{false};
     std::atomic<int> lastError_{0};
+    int cacheBudgetMb_ = 50;
     mutable std::mutex callbackMu_;
     std::function<void()> frameCallback_;
 

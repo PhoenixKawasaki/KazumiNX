@@ -69,6 +69,8 @@ int main(int /*argc*/, char* /*argv*/[]) {
     kazumi::LocalStore::instance().load();
     kazumi::ImageLoader::instance().setCacheCapacityMb(
         kazumi::LocalStore::instance().coverCacheSizeMb());
+    kazumi::MpvCore::instance().setCacheBudgetMb(
+        kazumi::LocalStore::instance().coverCacheSizeMb());
 
     if (!brls::Application::init()) {
         brls::Logger::error("Unable to init borealis application");
