@@ -133,6 +133,13 @@ std::string fmtTransferRate(double bytesPerSecond) {
     return buf;
 }
 
+std::string fmtSeekRange(double from, double target, bool backward) {
+    // Keep the arrow pointing in the actual travel direction. Backward seeks
+    // read as target ← origin so the glyph always points left on rewind.
+    if (backward) return fmtTime(target) + "  ←  " + fmtTime(from);
+    return fmtTime(from) + "  →  " + fmtTime(target);
+}
+
 bool needsLoadingOsd(const PlayerStats& st, bool playbackStarted) {
     return !st.eof && (!playbackStarted || st.pausedForCache);
 }
@@ -224,7 +231,7 @@ brls::View* PlayerActivity::createContentView() {
     seekOverlay->setJustifyContent(brls::JustifyContent::CENTER);
     seekNoticeBox_ = new brls::Box(brls::Axis::COLUMN);
     seekNoticeBox_->setAlignItems(brls::AlignItems::CENTER);
-    seekNoticeBox_->setPadding(10, 24, 10, 24);
+    seekNoticeBox_->setPadding(8, 19, 8, 19);
     seekNoticeBox_->setCornerRadius(0.0f);
     // Same translucent navy opacity as the normal player OSD, with a neutral
     // hairline instead of the theme accent.
@@ -233,12 +240,12 @@ brls::View* PlayerActivity::createContentView() {
     seekNoticeBox_->setBorderThickness(1);
     seekNoticeBox_->setVisibility(brls::Visibility::GONE);
     seekNoticeTitleLabel_ = new LocalizedLabel();
-    seekNoticeTitleLabel_->setFontSize(28);
+    seekNoticeTitleLabel_->setFontSize(22);
     seekNoticeTitleLabel_->setLineHeight(1.20f);
     seekNoticeTitleLabel_->setTextColor(nvgRGB(248, 250, 255));
     seekNoticeBox_->addView(seekNoticeTitleLabel_);
     seekNoticeDetailLabel_ = new LocalizedLabel();
-    seekNoticeDetailLabel_->setFontSize(18);
+    seekNoticeDetailLabel_->setFontSize(14);
     seekNoticeDetailLabel_->setLineHeight(1.20f);
     seekNoticeDetailLabel_->setMarginTop(2);
     seekNoticeDetailLabel_->setTextColor(nvgRGB(180, 200, 220));
@@ -260,8 +267,8 @@ brls::View* PlayerActivity::createContentView() {
     bufferingOverlay->setFocusable(false);
     bufferingPopup_ = new brls::Box(brls::Axis::COLUMN);
     bufferingPopup_->setId("player-buffering-popup");
-    bufferingPopup_->setWidth(224);
-    bufferingPopup_->setHeight(224);
+    bufferingPopup_->setWidth(134.4f);
+    bufferingPopup_->setHeight(134.4f);
     bufferingPopup_->setCornerRadius(0.0f);
     bufferingPopup_->setBackgroundColor(nvgRGBA(12, 16, 24, 80));
     bufferingPopup_->setBorderColor(nvgRGBA(200, 214, 230, 64));
@@ -288,15 +295,15 @@ brls::View* PlayerActivity::createContentView() {
     bufferingLabels->setJustifyContent(brls::JustifyContent::CENTER);
     bufferingLabels->setFocusable(false);
     bufferingTitleLabel_ = new LocalizedLabel();
-    bufferingTitleLabel_->setFontSize(42);
+    bufferingTitleLabel_->setFontSize(26);
     bufferingTitleLabel_->setLineHeight(1.05f);
     bufferingTitleLabel_->setTextColor(nvgRGB(248, 250, 255));
     bufferingTitleLabel_->setText("0%");
     bufferingLabels->addView(bufferingTitleLabel_);
     bufferingDetailLabel_ = new LocalizedLabel();
-    bufferingDetailLabel_->setFontSize(18);
+    bufferingDetailLabel_->setFontSize(12);
     bufferingDetailLabel_->setLineHeight(1.2f);
-    bufferingDetailLabel_->setMarginTop(4);
+    bufferingDetailLabel_->setMarginTop(2);
     bufferingDetailLabel_->setTextColor(nvgRGB(200, 214, 230));
     bufferingDetailLabel_->setText("测速中…");
     bufferingLabels->addView(bufferingDetailLabel_);
@@ -468,10 +475,8 @@ void PlayerActivity::seekRelativeWithOsd(double seconds) {
         const std::string title = seconds >= 0.0
                                       ? uiFormat("快进 +{0} 秒", {amount})
                                       : uiFormat("后退 {0} 秒", {amount});
-        char detail[96];
-        std::snprintf(detail, sizeof(detail), "%s  →  %s", fmtTime(from).c_str(),
-                      fmtTime(target).c_str());
-        seekNoticeTitleLabel_->setText(uiText(title));
+        const std::string detail = fmtSeekRange(from, target, seconds < 0.0);
+        seekNoticeTitleLabel_->setText(title);
         seekNoticeDetailLabel_->setText(detail);
         seekNoticeUntilMs_ = now + kSeekNoticeMs;
     }
@@ -495,7 +500,7 @@ void PlayerActivity::seekAbsoluteWithOsd(double targetSec) {
     MpvCore::instance().seekAbsolute(target);
     if (seekNoticeBox_ && seekNoticeTitleLabel_ && seekNoticeDetailLabel_) {
         const std::string title = uiText("定位到 ") + fmtTime(target);
-        const std::string detail = fmtTime(from) + "  →  " + fmtTime(target);
+        const std::string detail = fmtSeekRange(from, target, target < from - 0.01);
         seekNoticeTitleLabel_->setText(title);
         seekNoticeDetailLabel_->setText(detail);
         seekNoticeUntilMs_ = nowMs() + kSeekNoticeMs;
@@ -537,6 +542,7 @@ void PlayerActivity::beginDpadSeek(int direction) {
         dpadSeekStartMs_ = now;
         dpadSeekLastTickMs_ = now;
         dpadSeekAnchorSec_ = st.timePos > 0.0 ? st.timePos : lastPositionSec_;
+        scrubAnchorSec_ = dpadSeekAnchorSec_;
         scrubPreviewSec_ = dpadSeekAnchorSec_;
         scrubHoldUntilMs_ = 0.0;
         touchOsd();
@@ -818,6 +824,7 @@ void PlayerActivity::onContentAvailable() {
         if (pct < 0.0f) pct = 0.0f;
         if (pct > 1.0f) pct = 1.0f;
         if (!scrubbing_) {
+            scrubAnchorSec_ = st.timePos > 0.0 ? st.timePos : lastPositionSec_;
             scrubbing_ = true;
             seekNoticeUntilMs_ = 0.0;
         }
@@ -892,6 +899,7 @@ void PlayerActivity::onContentAvailable() {
                     const auto st = MpvCore::instance().stats();
                     touchSeekBaseSec_ =
                         st.timePos > 0.0 ? st.timePos : lastPositionSec_;
+                    scrubAnchorSec_ = touchSeekBaseSec_;
                     scrubbing_ = true;
                     scrubPreviewSec_ = touchSeekBaseSec_;
                     scrubHoldUntilMs_ = 0.0;
@@ -1292,7 +1300,13 @@ void PlayerActivity::updateOsd() {
                 pauseBadge_->setText("■ 播放完毕");
                 pauseBadge_->setVisibility(brls::Visibility::VISIBLE);
             } else if (scrubbing_) {
-                pauseBadge_->setText("↔ 拖动定位");
+                if (scrubPreviewSec_ + 0.25 < scrubAnchorSec_) {
+                    pauseBadge_->setText(uiText("← 拖动定位"));
+                } else if (scrubPreviewSec_ > scrubAnchorSec_ + 0.25) {
+                    pauseBadge_->setText(uiText("→ 拖动定位"));
+                } else {
+                    pauseBadge_->setText(uiText("↔ 拖动定位"));
+                }
                 pauseBadge_->setVisibility(brls::Visibility::VISIBLE);
             } else {
                 pauseBadge_->setText("▶‖ 已暂停");

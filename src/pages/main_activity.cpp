@@ -474,8 +474,51 @@ brls::View* MainActivity::createContentView() {
     tabs->addTab(uiText("搜索"), [this, initialSearch]() { return buildSearchTab(initialSearch); });
     tabs->addTab(uiText("追番"), [this]() { return buildFavoritesTab(); });
     tabs->addTab(uiText("我的"), [this]() { return buildProfileTab(); });
-    sidebar->getItem(0)->getParent()->setPadding(30, 24, 30, 24);
     constexpr int tabCount = 5;
+    // Kazumi desktop rail icons: home, timeline, search, favorite, settings.
+    // The labels above remain as an accessibility-safe fallback if the icon
+    // font is unavailable; with the bundled MaterialIcons font they become
+    // square, textless navigation tiles.
+    const int iconFont = brls::Application::getFont("MaterialIcons");
+    if (iconFont != brls::FONT_INVALID) {
+        const unsigned iconCodepoints[tabCount] = {
+            icons::kHome, icons::kTimeline, icons::kSearch, icons::kFavoriteBorder,
+            icons::kSettings,
+        };
+        sidebar->setWidth(80);
+        auto* sidebarContent = dynamic_cast<brls::Box*>(sidebar->getItem(0)->getParent());
+        if (sidebarContent) sidebarContent->setPadding(16, 12, 16, 12);
+        for (int i = 0; i < tabCount; ++i) {
+            auto* item = sidebar->getItem(i);
+            item->setWidth(56);
+            item->setHeight(56);
+            item->setMarginBottom(8);
+            item->setAlignItems(brls::AlignItems::CENTER);
+            if (auto* accent = item->getView("brls/sidebar/item_accent")) {
+                accent->setWidth(0);
+                accent->setHeight(0);
+                accent->setMarginTop(0);
+                accent->setMarginBottom(0);
+                accent->setMarginLeft(0);
+                accent->setMarginRight(0);
+            }
+            if (auto* label = dynamic_cast<brls::Label*>(
+                    item->getView("brls/sidebar/item_label"))) {
+                label->setFont(iconFont);
+                label->setFontSize(30);
+                label->setHorizontalAlign(brls::HorizontalAlign::CENTER);
+                label->setVerticalAlign(brls::VerticalAlign::CENTER);
+                label->setMarginTop(0);
+                label->setMarginBottom(0);
+                label->setMarginLeft(0);
+                label->setMarginRight(0);
+                label->setSingleLine(true);
+            }
+            item->setLabel(icons::utf8(iconCodepoints[i]));
+        }
+    } else {
+        sidebar->getItem(0)->getParent()->setPadding(30, 24, 30, 24);
+    }
     for (int i = 0; i < tabCount; ++i) {
         sidebar->getItem(i)->setId("tab-" + std::to_string(i));
         sidebar->getItem(i)->getActiveEvent()->subscribe([this, i](brls::View*) {
@@ -549,7 +592,7 @@ brls::View* MainActivity::buildCalendarTab() {
 
     auto* root = new ScopedTabBox(tabAlive);
     root->setAxis(brls::Axis::COLUMN);
-    root->setPadding(24, 28, 24, 28);
+    root->setPadding(18, 20, 18, 20);
 
     auto* calendarHeading = makePageHeadingRow("每日放送");
     auto* calendarFavorites = makeHeaderAction(
@@ -617,7 +660,7 @@ brls::View* MainActivity::buildTrendingTab() {
 
     auto* root = new ScopedTabBox(tabAlive);
     root->setAxis(brls::Axis::COLUMN);
-    root->setPadding(24, 28, 24, 28);
+    root->setPadding(18, 20, 18, 20);
 
     auto* trendingHeading = makePageHeadingRow("热门番组");
     trendingHeading->addView(makeHeaderAction("refresh-trending", "刷新", icons::kRefresh, false,
@@ -716,7 +759,7 @@ brls::View* MainActivity::buildSearchTab(const std::string& initialKeyword) {
 
     auto* root = new ScopedTabBox(tabAlive);
     root->setAxis(brls::Axis::COLUMN);
-    root->setPadding(24, 28, 24, 28);
+    root->setPadding(18, 20, 18, 20);
 
     // The search box is the page's title as well as its only input control:
     // no duplicate page heading and no filter panels above the results.
@@ -826,7 +869,7 @@ brls::View* MainActivity::buildFavoritesTab() {
 
     auto* root = new ScopedTabBox(tabAlive);
     root->setAxis(brls::Axis::COLUMN);
-    root->setPadding(24, 28, 24, 28);
+    root->setPadding(18, 20, 18, 20);
 
     addPageHeading(root, "追番与历史");
     // Animeko-style five collection buckets + local watch history. Six
@@ -1284,7 +1327,7 @@ brls::View* MainActivity::buildProfileTab() {
 
     auto* root = new brls::Box();
     root->setAxis(brls::Axis::COLUMN);
-    root->setPadding(24, 28, 24, 28);
+    root->setPadding(18, 20, 18, 20);
 
     addPageHeading(root, "我的");
     const bool appMode = brls::Application::getPlatform()->isApplicationMode();

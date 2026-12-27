@@ -157,10 +157,57 @@ brls::Box* makeOptionChipButton(const std::string& label, bool active,
 
 }  // namespace
 
-DetailActivity::DetailActivity(BangumiItem item) : item_(std::move(item)) {}
+DetailActivity::DetailActivity(BangumiItem item) : item_(std::move(item)) {
+    titleLanguage_ = titleLanguageFromCode(LocalStore::instance().titleLanguageCode());
+}
 
 DetailActivity::~DetailActivity() {
     *alive_ = false;
+}
+
+void DetailActivity::updateDetailTitle() {
+    if (!titleLabel_) return;
+    titleLabel_->setText(animeTitleForLanguage(
+        item_.displayName(), item_.name, englishTitle_, titleLanguage_));
+}
+
+void DetailActivity::refreshTitleLanguageChips() {
+    static const char* kTitleLanguageKeys[] = {"中简", "中繁", "英文"};
+    for (size_t i = 0; i < titleLanguageChips_.size() && i < titleLanguageLabels_.size(); ++i) {
+        const bool active = static_cast<TitleLanguage>(i) == titleLanguage_;
+        if (titleLanguageChips_[i]) {
+            titleLanguageChips_[i]->setBackgroundColor(active ? accentColor()
+                                                              : surfaceRaisedColor());
+            titleLanguageChips_[i]->setBorderColor(active ? accentColor()
+                                                          : surfaceRaisedColor());
+        }
+        if (titleLanguageLabels_[i]) {
+            titleLanguageLabels_[i]->setTextColor(active ? onAccentColor()
+                                                         : primaryTextColor());
+            titleLanguageLabels_[i]->setText(kTitleLanguageKeys[i]);
+        }
+    }
+}
+
+void DetailActivity::loadEnglishTitleIfNeeded() {
+    if (titleLanguage_ != TitleLanguage::English || !englishTitle_.empty() ||
+        englishTitleLoading_) {
+        return;
+    }
+    englishTitleLoading_ = true;
+    auto alive = alive_;
+    const BangumiItem item = item_;
+    TaskWorker::instance().post([this, alive, item]() {
+        CurlHttpClient http;
+        RuleQueryResult result = queryAnikotoEnglishForSubject(http, 0, item);
+        brls::sync([this, alive, ok = result.ok(), title = result.matchedTitle]() {
+            if (!*alive) return;
+            englishTitleLoading_ = false;
+            if (!ok || title.empty()) return;
+            englishTitle_ = title;
+            updateDetailTitle();
+        });
+    });
 }
 
 brls::View* DetailActivity::createContentView() {
@@ -211,11 +258,12 @@ brls::View* DetailActivity::createContentView() {
     metaCol->setAxis(brls::Axis::COLUMN);
     metaCol->setGrow(1.0f);
 
-    auto* titleLbl = new LocalizedLabel();
-    titleLbl->setFontSize(typography::kDisplaySmall);
-    titleLbl->setTextColor(primaryTextColor());
-    titleLbl->setText(item_.displayName());
-    metaCol->addView(titleLbl);
+    titleLabel_ = new LocalizedLabel();
+    titleLabel_->setFontSize(typography::kDisplaySmall);
+    titleLabel_->setTextColor(primaryTextColor());
+    updateDetailTitle();
+    metaCol->addView(titleLabel_);
+
 
     std::string metaText =
         "Bangumi #" + std::to_string(item_.id) + uiText(" | 评分 ");
@@ -340,6 +388,34 @@ brls::View* DetailActivity::createContentView() {
     quickRow->addView(researchChip);
     metaCol->addView(quickRow);
 
+    // Detail title language is independent from the application UI language.
+    // English uses verified English-source metadata when available and falls
+    // back to the original title, never inventing a translation.
+    auto* titleLanguageRow = new brls::Box(brls::Axis::ROW);
+    titleLanguageRow->setAlignItems(brls::AlignItems::CENTER);
+    titleLanguageRow->setMarginTop(10);
+    titleLanguageRow->setMarginBottom(2);
+    static const char* kTitleLanguageKeys[] = {"中简", "中繁", "英文"};
+    for (int i = 0; i < 3; ++i) {
+        const TitleLanguage language = static_cast<TitleLanguage>(i);
+        brls::Label* chipLabel = nullptr;
+        auto* chip = makeOptionChipButton(
+            kTitleLanguageKeys[i], language == titleLanguage_,
+            [this, language]() {
+                titleLanguage_ = language;
+                LocalStore::instance().setTitleLanguageCode(titleLanguageCode(language));
+                updateDetailTitle();
+                loadEnglishTitleIfNeeded();
+                refreshTitleLanguageChips();
+                brls::Logger::info("Detail title language {}", titleLanguageCode(language));
+            },
+            &chipLabel);
+        titleLanguageChips_.push_back(chip);
+        titleLanguageLabels_.push_back(chipLabel);
+        titleLanguageRow->addView(chip);
+    }
+    metaCol->addView(titleLanguageRow);
+
     header->addView(metaCol);
     root->addView(header);
 
@@ -374,55 +450,6 @@ brls::View* DetailActivity::createContentView() {
     ruleBar_->setAxis(brls::Axis::COLUMN);
     root->addView(ruleBar_);
 
-    // Metadata cards below the playable section so episodes are reachable immediately.
-    summaryBox_ = new brls::Box();
-    summaryBox_->setAxis(brls::Axis::COLUMN);
-    summaryBox_->setPadding(16, 20, 16, 20);
-    summaryBox_->setMarginTop(14);
-    summaryBox_->setCornerRadius(material::switchCardRadius);
-    summaryBox_->setBackgroundColor(surfaceRaisedColor());
-    summaryBox_->setBorderColor(surfaceRaisedColor());
-    summaryBox_->setBorderThickness(1.0f);
-    auto* summaryTitle = new LocalizedLabel();
-    summaryTitle->setFontSize(typography::kTitleSmall);
-    summaryTitle->setMarginBottom(6);
-    summaryTitle->setTextColor(secondaryTextColor());
-    summaryTitle->setText("简介");
-    summaryBox_->addView(summaryTitle);
-    summaryBody_ = new LocalizedLabel();
-    summaryBody_->setFontSize(typography::kBodyMedium);
-    summaryBody_->setLineHeight(1.35f);
-    summaryBody_->setTextColor(primaryTextColor());
-    summaryBody_->setText(item_.summary);
-    summaryBox_->addView(summaryBody_);
-    summaryBox_->setVisibility(item_.summary.empty() ? brls::Visibility::GONE
-                                                     : brls::Visibility::VISIBLE);
-    root->addView(summaryBox_);
-
-    staffBox_ = new brls::Box();
-    staffBox_->setId("detail-infobox");
-    staffBox_->setAxis(brls::Axis::COLUMN);
-    staffBox_->setPadding(16, 20, 16, 20);
-    staffBox_->setMarginTop(14);
-    staffBox_->setCornerRadius(material::switchCardRadius);
-    staffBox_->setBackgroundColor(surfaceRaisedColor());
-    staffBox_->setBorderColor(surfaceRaisedColor());
-    staffBox_->setBorderThickness(1.0f);
-    staffBox_->setVisibility(brls::Visibility::GONE);
-    root->addView(staffBox_);
-
-    charactersBox_ = new brls::Box();
-    charactersBox_->setId("detail-characters");
-    charactersBox_->setAxis(brls::Axis::COLUMN);
-    charactersBox_->setPadding(16, 20, 16, 20);
-    charactersBox_->setMarginTop(14);
-    charactersBox_->setCornerRadius(material::switchCardRadius);
-    charactersBox_->setBackgroundColor(surfaceRaisedColor());
-    charactersBox_->setBorderColor(surfaceRaisedColor());
-    charactersBox_->setBorderThickness(1.0f);
-    charactersBox_->setVisibility(brls::Visibility::GONE);
-    root->addView(charactersBox_);
-
     relationsBox_ = new brls::Box();
     relationsBox_->setId("detail-relations");
     relationsBox_->setAxis(brls::Axis::COLUMN);
@@ -434,18 +461,6 @@ brls::View* DetailActivity::createContentView() {
     relationsBox_->setBorderThickness(1.0f);
     relationsBox_->setVisibility(brls::Visibility::GONE);
     root->addView(relationsBox_);
-
-    commentsBox_ = new brls::Box();
-    commentsBox_->setId("detail-comments");
-    commentsBox_->setAxis(brls::Axis::COLUMN);
-    commentsBox_->setPadding(16, 20, 16, 20);
-    commentsBox_->setMarginTop(14);
-    commentsBox_->setCornerRadius(material::switchCardRadius);
-    commentsBox_->setBackgroundColor(surfaceRaisedColor());
-    commentsBox_->setBorderColor(surfaceRaisedColor());
-    commentsBox_->setBorderThickness(1.0f);
-    commentsBox_->setVisibility(brls::Visibility::GONE);
-    root->addView(commentsBox_);
 
     scroll->setContentView(root);
 
@@ -483,10 +498,9 @@ void DetailActivity::onContentAvailable() {
     currentRuleIndex_ = 0;
     renderRuleBar();
     loadSubjectDetails();
-    loadSubjectCharacters();
     loadSubjectRelations();
-    loadSubjectComments();
     startAutoSearch();
+    loadEnglishTitleIfNeeded();
 }
 
 void DetailActivity::loadSubjectDetails() {
@@ -502,11 +516,6 @@ void DetailActivity::loadSubjectDetails() {
             if (!res.ok()) {
                 brls::Logger::warning("Detail tags subject-{} failed: {}", subjectId, res.error);
                 return;
-            }
-            if (!res.summary.empty() && summaryBox_ && summaryBody_ && item_.summary.empty()) {
-                item_.summary = res.summary;
-                summaryBody_->setText(item_.summary);
-                summaryBox_->setVisibility(brls::Visibility::VISIBLE);
             }
             tagsBox_->clearViews();
             if (!res.tags.empty()) {
@@ -546,153 +555,6 @@ void DetailActivity::loadSubjectDetails() {
                                    subjectId, res.tags.size());
             }
 
-            if (staffBox_) {
-                static const char* kPriorityFields[] = {
-                    "导演", "原作", "脚本", "分镜", "演出", "音乐", "人物设定", "系列构成",
-                    "总作画监督", "美术监督", "色彩设计", "作画监督", "机械设定", "摄影监督",
-                    "原画", "音响监督", "动画制作", "制作", "出品", "发行", "放送开始",
-                    "放送星期", "话数", "其他",
-                };
-                staffBox_->clearViews();
-                auto* heading = new LocalizedLabel();
-                heading->setFontSize(typography::kTitleSmall);
-                heading->setMarginBottom(8);
-                heading->setTextColor(secondaryTextColor());
-                heading->setText("制作信息");
-                staffBox_->addView(heading);
-                size_t shownFields = 0;
-                for (const char* wanted : kPriorityFields) {
-                    if (shownFields >= 10) break;
-                    for (const auto& field : res.infobox) {
-                        if (field.key != wanted || field.values.empty()) continue;
-                        std::string joined;
-                        for (size_t i = 0; i < field.values.size(); ++i) {
-                            if (i) joined += " / ";
-                            joined += field.values[i];
-                        }
-                        auto* line = new brls::Box(brls::Axis::ROW);
-                        line->setMarginBottom(5);
-                        auto* keyLabel = new LocalizedLabel();
-                        keyLabel->setFontSize(typography::kLabelMedium);
-                        keyLabel->setWidth(108);
-                        keyLabel->setTextColor(secondaryTextColor());
-                        keyLabel->setText(field.key);
-                        auto* valueLabel = new LocalizedLabel();
-                        valueLabel->setFontSize(typography::kLabelMedium);
-                        valueLabel->setGrow(1.0f);
-                        valueLabel->setTextColor(primaryTextColor());
-                        valueLabel->setText(joined);
-                        line->addView(keyLabel);
-                        line->addView(valueLabel);
-                        staffBox_->addView(line);
-                        ++shownFields;
-                    }
-                }
-                if (shownFields > 0) {
-                    staffBox_->setVisibility(brls::Visibility::VISIBLE);
-                    brls::Logger::info("Detail infobox subject={} loaded {} fields",
-                                       subjectId, shownFields);
-                }
-            }
-        });
-    });
-}
-
-void DetailActivity::loadSubjectCharacters() {
-    auto alive = alive_;
-    const int subjectId = item_.id;
-    TaskWorker::instance().post([this, alive, subjectId]() {
-        if (!*alive) return;
-        EchHttpClient http;
-        BangumiApi api(http);
-        auto res = api.fetchSubjectCharacters(subjectId);
-        brls::sync([this, alive, subjectId, res = std::move(res)]() mutable {
-            if (!*alive || !charactersBox_) return;
-            if (!res.ok()) {
-                brls::Logger::warning("Detail characters subject-{} failed: {}",
-                                      subjectId, res.error);
-                return;
-            }
-            charactersBox_->clearViews();
-            if (res.items.empty()) return;
-
-            auto* heading = new LocalizedLabel();
-            heading->setFontSize(typography::kTitleSmall);
-            heading->setMarginBottom(8);
-            heading->setTextColor(secondaryTextColor());
-            heading->setText("角色与声优");
-            charactersBox_->addView(heading);
-
-            constexpr size_t kMaxVisibleCharacters = 12;
-            const size_t shown = std::min(res.items.size(), kMaxVisibleCharacters);
-            for (size_t i = 0; i < shown; ++i) {
-                const auto& character = res.items[i];
-                auto* card = new brls::Box(brls::Axis::ROW);
-                card->setAlignItems(brls::AlignItems::CENTER);
-                card->setPadding(8, 10, 8, 10);
-                card->setMarginBottom(8);
-                card->setCornerRadius(material::switchCardRadius);
-                card->setBackgroundColor(surfaceRaisedColor());
-                card->setBorderColor(surfaceRaisedColor());
-                card->setBorderThickness(1.0f);
-
-#ifdef KAZUMINX_ENABLE_COVERS
-                if (!character.imageUrl.empty()) {
-                    auto* avatar = new CoverImage();
-                    avatar->setWidth(48);
-                    avatar->setHeight(64);
-                    avatar->setCornerRadius(material::switchCoverRadius);
-                    avatar->setMarginRight(12);
-                    avatar->setScalingType(brls::ImageScalingType::FILL);
-                    avatar->setBackgroundColor(surfaceMutedColor());
-                    card->addView(avatar);
-                    ImageLoader::instance().load(avatar, character.imageUrl, alive);
-                }
-#endif
-
-                auto* info = new brls::Box(brls::Axis::COLUMN);
-                info->setGrow(1.0f);
-                auto* name = new LocalizedLabel();
-                name->setFontSize(typography::kBodyLarge);
-                name->setTextColor(primaryTextColor());
-                name->setText(character.name);
-                info->addView(name);
-
-                if (!character.actors.empty()) {
-                    std::string actorText = "CV: ";
-                    for (size_t a = 0; a < character.actors.size(); ++a) {
-                        if (a) actorText += " / ";
-                        actorText += character.actors[a];
-                    }
-                    auto* actor = new LocalizedLabel();
-                    actor->setFontSize(typography::kBodySmall);
-                    actor->setMarginTop(4);
-                    actor->setTextColor(secondaryTextColor());
-                    actor->setText(actorText);
-                    info->addView(actor);
-                }
-                card->addView(info);
-
-                if (!character.relation.empty()) {
-                    auto* relation = new LocalizedLabel();
-                    relation->setFontSize(typography::kBodySmall);
-                    relation->setMarginLeft(12);
-                    relation->setTextColor(secondaryTextColor());
-                    relation->setText(character.relation);
-                    card->addView(relation);
-                }
-                charactersBox_->addView(card);
-            }
-            if (res.items.size() > shown) {
-                auto* more = new LocalizedLabel();
-                more->setFontSize(typography::kBodySmall);
-                more->setTextColor(secondaryTextColor());
-                more->setText("+" + std::to_string(res.items.size() - shown));
-                charactersBox_->addView(more);
-            }
-            charactersBox_->setVisibility(brls::Visibility::VISIBLE);
-            brls::Logger::info("Detail characters subject={} loaded {} items",
-                               subjectId, res.items.size());
         });
     });
 }
@@ -780,129 +642,6 @@ void DetailActivity::loadSubjectRelations() {
                                subjectId, res.items.size());
         });
     });
-}
-
-void DetailActivity::loadSubjectComments() {
-    auto alive = alive_;
-    const int subjectId = item_.id;
-    commentsLoading_ = true;
-    TaskWorker::instance().post([this, alive, subjectId]() {
-        if (!*alive) return;
-        EchHttpClient http;
-        BangumiApi api(http);
-        auto res = api.fetchSubjectComments(subjectId, 2, 0);
-        brls::sync([this, alive, subjectId, res = std::move(res)]() mutable {
-            if (!*alive || !commentsBox_) return;
-            commentsLoading_ = false;
-            if (!res.ok()) {
-                brls::Logger::warning("Detail comments subject-{} failed: {}", subjectId,
-                                      res.error);
-                return;
-            }
-            commentsItems_ = std::move(res.items);
-            commentsTotal_ = res.total;
-            renderSubjectComments();
-            brls::Logger::info("Detail comments subject={} loaded {} items total={}",
-                               subjectId, commentsItems_.size(), commentsTotal_);
-        });
-    });
-}
-
-void DetailActivity::loadMoreSubjectComments() {
-    if (commentsLoading_ || commentsItems_.size() >=
-                                 static_cast<size_t>(std::max(0, commentsTotal_))) {
-        return;
-    }
-    auto alive = alive_;
-    const int subjectId = item_.id;
-    const int offset = static_cast<int>(commentsItems_.size());
-    commentsLoading_ = true;
-    TaskWorker::instance().post([this, alive, subjectId, offset]() {
-        if (!*alive) return;
-        EchHttpClient http;
-        BangumiApi api(http);
-        auto res = api.fetchSubjectComments(subjectId, 2, offset);
-        brls::sync([this, alive, subjectId, offset, res = std::move(res)]() mutable {
-            if (!*alive || !commentsBox_) return;
-            commentsLoading_ = false;
-            if (!res.ok()) {
-                brls::Logger::warning("Detail comments more subject-{} failed: {}", subjectId,
-                                      res.error);
-                return;
-            }
-            commentsItems_.insert(commentsItems_.end(), res.items.begin(), res.items.end());
-            commentsTotal_ = res.total;
-            renderSubjectComments();
-            brls::Logger::info("Detail comments more subject={} offset={} loaded {} total={}",
-                               subjectId, offset, commentsItems_.size(), commentsTotal_);
-        });
-    });
-}
-
-void DetailActivity::renderSubjectComments() {
-    if (!commentsBox_) return;
-    brls::View* focus = brls::Application::getCurrentFocus();
-    bool insideBox = false;
-    for (brls::View* p = focus; p; p = p->getParent()) {
-        if (p == commentsBox_) {
-            insideBox = true;
-            break;
-        }
-    }
-    brls::View* fallback = nullptr;
-    if (insideBox && focus) {
-        brls::View* root = focus;
-        while (root && root->hasParent()) root = root->getParent();
-        fallback = root ? root->getView("fav-toggle") : nullptr;
-        if (fallback) brls::Application::giveFocus(fallback);
-    }
-    commentsBox_->clearViews();
-    if (commentsItems_.empty()) {
-        commentsBox_->setVisibility(brls::Visibility::GONE);
-        return;
-    }
-    auto* heading = new LocalizedLabel();
-    heading->setFontSize(typography::kTitleSmall);
-    heading->setMarginBottom(4);
-    heading->setTextColor(secondaryTextColor());
-    heading->setText("评论");
-    commentsBox_->addView(heading);
-
-    const size_t shown = commentsItems_.size();
-    std::string commentText;
-    for (size_t i = 0; i < shown; ++i) {
-        const auto& comment = commentsItems_[i];
-        if (i) commentText += "\n";
-        commentText += comment.user;
-        commentText += " · ";
-        commentText += comment.content;
-        if (comment.rate > 0) {
-            commentText += " · " + std::to_string(comment.rate) + uiText("分");
-        }
-    }
-    auto* list = new LocalizedLabel();
-    list->setFontSize(typography::kLabelMedium);
-    // Borealis Label::setLineHeight is a font-size multiplier (default ~1.25),
-    // NOT pixels. Using 19.0f caused 266px per line!
-    list->setLineHeight(1.35f);
-    list->setTextColor(primaryTextColor());
-    list->setHorizontalAlign(brls::HorizontalAlign::LEFT);
-    list->setText(commentText);
-    commentsBox_->addView(list);
-    brls::View* moreButton = nullptr;
-    if (commentsItems_.size() < static_cast<size_t>(std::max(0, commentsTotal_))) {
-        auto* moreRow = new brls::Box(brls::Axis::ROW);
-        moreRow->setMarginTop(10);
-        auto* more = makeChipButton("加载更多评论", false, [this]() {
-            loadMoreSubjectComments();
-        });
-        more->setId("comments-more");
-        moreRow->addView(more);
-        commentsBox_->addView(moreRow);
-        moreButton = more;
-    }
-    commentsBox_->setVisibility(brls::Visibility::VISIBLE);
-    if (insideBox && moreButton) brls::Application::giveFocus(moreButton);
 }
 
 void DetailActivity::renderRuleBar() {
@@ -1060,6 +799,11 @@ void DetailActivity::applyRuleResult(size_t ruleIndex, RuleQueryResult result, b
     if (ruleIndex >= slots_.size()) return;
     slots_[ruleIndex].state = result.ok() ? RuleSlotState::Ready : RuleSlotState::Failed;
     slots_[ruleIndex].result = std::move(result);
+    if (ruleIndex < rules_.size() && isAnikotoEnglishRule(rules_[ruleIndex]) &&
+        !slots_[ruleIndex].result.matchedTitle.empty()) {
+        englishTitle_ = slots_[ruleIndex].result.matchedTitle;
+        updateDetailTitle();
+    }
     if (fromAuto) {
         ++autoDone_;
         if (!manualOverride_ && !autoDiscoverySettled_ && statusLabel_) {

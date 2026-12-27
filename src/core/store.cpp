@@ -175,6 +175,7 @@ void LocalStore::load() {
         searchPrefs_ = SearchPreferences{};
     coverCacheMb_ = 50;
     uiLanguage_ = "zh-Hans";
+    titleLanguage_ = "zh-Hans";
         bangumiToken_.clear();
         bangumiUsername_.clear();
         bangumiUserId_ = 0;
@@ -244,6 +245,10 @@ void LocalStore::load() {
     if (root.contains("uiLanguage") && root["uiLanguage"].is_string()) {
         const std::string code = root["uiLanguage"].get<std::string>();
         if (code == "zh-Hans" || code == "zh-Hant" || code == "en") uiLanguage_ = code;
+    }
+    if (root.contains("titleLanguage") && root["titleLanguage"].is_string()) {
+        const std::string code = root["titleLanguage"].get<std::string>();
+        if (code == "zh-Hans" || code == "zh-Hant" || code == "en") titleLanguage_ = code;
     }
     } catch (...) {
     }
@@ -304,6 +309,7 @@ std::string LocalStore::toJsonString() const {
                 {"searchHistory", searches}, {"playerPrefs", prefs},
            {"searchPrefs", searchPrefs}, {"coverCacheMb", coverCacheMb_},
            {"uiLanguage", uiLanguage_},
+           {"titleLanguage", titleLanguage_},
                 {"bangumiToken", bangumiToken_},
                 {"bangumiUsername", bangumiUsername_}, {"bangumiUserId", bangumiUserId_}}.dump(2);
 }
@@ -323,6 +329,7 @@ bool LocalStore::loadFromJsonString(const std::string& text) {
         searchPrefs_ = SearchPreferences{};
     coverCacheMb_ = 50;
     uiLanguage_ = "zh-Hans";
+    titleLanguage_ = "zh-Hans";
         bangumiToken_.clear();
         bangumiUsername_.clear();
         bangumiUserId_ = 0;
@@ -392,6 +399,10 @@ bool LocalStore::loadFromJsonString(const std::string& text) {
     if (root.contains("uiLanguage") && root["uiLanguage"].is_string()) {
         const std::string code = root["uiLanguage"].get<std::string>();
         if (code == "zh-Hans" || code == "zh-Hant" || code == "en") uiLanguage_ = code;
+    }
+    if (root.contains("titleLanguage") && root["titleLanguage"].is_string()) {
+        const std::string code = root["titleLanguage"].get<std::string>();
+        if (code == "zh-Hans" || code == "zh-Hant" || code == "en") titleLanguage_ = code;
     }
         loaded_ = true;
         return true;
@@ -713,6 +724,20 @@ void LocalStore::setUiLanguageCode(const std::string& code) {
     {
         std::lock_guard<std::mutex> lk(mu_);
         uiLanguage_ = code;
+    }
+    save();
+}
+
+std::string LocalStore::titleLanguageCode() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return titleLanguage_;
+}
+
+void LocalStore::setTitleLanguageCode(const std::string& code) {
+    if (code != "zh-Hans" && code != "zh-Hant" && code != "en") return;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        titleLanguage_ = code;
     }
     save();
 }

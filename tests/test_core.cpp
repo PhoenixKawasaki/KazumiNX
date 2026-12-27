@@ -1781,13 +1781,15 @@ static void testUiLayout() {
     EXPECT(kazumi::material::chipPaddingH == 14.0f);
     EXPECT(kazumi::material::optionChipFontSize == 15.0f);
     EXPECT(kazumi::material::cardDeleteWidth == 56.0f);
-    EXPECT(std::fabs(kazumi::material::posterCardHeight - 280.0f * 1.08f) < 0.001f);
-    EXPECT(std::fabs(kazumi::material::posterCardWidth - 174.0f * 1.08f) < 0.001f);
-    // Five 1.08x cards + right gaps fit 1000px; the next +0.01 step does not.
-    EXPECT(5.0f * (kazumi::material::posterCardWidth + 12.0f) <= 1000.0f);
-    EXPECT(5.0f * (174.0f * 1.09f + 12.0f) > 1000.0f);
-    EXPECT(std::fabs(kazumi::material::posterTitleFontSize - 16.0f * 1.15f) < 0.001f);
-    EXPECT(std::fabs(kazumi::material::posterRatingFontSize - 14.0f * 1.20f) < 0.001f);
+    EXPECT(std::fabs(kazumi::material::posterCardHeight - 346.0f) < 0.001f);
+    EXPECT(std::fabs(kazumi::material::posterCardWidth - 215.0f) < 0.001f);
+    // Five larger cards fit the 1160px content area left by the 80px icon rail.
+    EXPECT(5.0f * (kazumi::material::posterCardWidth + 12.0f) <= 1160.0f);
+    EXPECT(6.0f * (kazumi::material::posterCardWidth + 12.0f) > 1160.0f);
+    EXPECT(std::fabs(kazumi::material::posterTitleFontSize - 20.0f) < 0.001f);
+    EXPECT(std::fabs(kazumi::material::posterRatingFontSize - 17.5f) < 0.001f);
+    EXPECT(kazumi::posterGridColumns(1255) == 5);
+    EXPECT(kazumi::posterGridColumns(1254) == 3);
     EXPECT(kazumi::material::historyCardHeight == 124.0f);
     EXPECT(kazumi::material::historyCoverWidth == 80.0f);
     EXPECT(kazumi::material::historyCoverHeight == 112.0f);
@@ -2123,7 +2125,26 @@ void testUiLanguagesAndPersistence() {
     store.savePlayerPreferences(subtitlePrefs);
     EXPECT(store.loadFromJsonString(store.toJsonString()));
     EXPECT(!store.playerPreferences().englishSubtitles);
+    store.setTitleLanguageCode("zh-Hant");
+    EXPECT(store.loadFromJsonString(store.toJsonString()));
+    EXPECT(store.titleLanguageCode() == "zh-Hant");
+    store.setTitleLanguageCode("en");
+    EXPECT(store.loadFromJsonString(store.toJsonString()));
+    EXPECT(store.titleLanguageCode() == "en");
+    store.setTitleLanguageCode("bogus");
+    EXPECT(store.titleLanguageCode() == "en");
     store.loadFromJsonString("{}");
+
+    EXPECT(animeTitleForLanguage("葬送的芙莉莲", "葬送のフリーレン", "",
+                                 TitleLanguage::ZhHant) == "葬送的芙莉蓮");
+    EXPECT(animeTitleForLanguage("葬送的芙莉莲", "葬送のフリーレン", "Frieren: Beyond Journey's End",
+                                 TitleLanguage::English) == "Frieren: Beyond Journey's End");
+    EXPECT(animeTitleForLanguage("海贼王", "ONE PIECE", "", TitleLanguage::English) ==
+           "ONE PIECE");
+    EXPECT(animeTitleForLanguage("葬送的芙莉莲", "葬送のフリーレン", "",
+                                 TitleLanguage::English) == "葬送的芙莉莲");
+    EXPECT(std::string(titleLanguageCode(TitleLanguage::ZhHant)) == "zh-Hant");
+    EXPECT(titleLanguageFromCode("en") == TitleLanguage::English);
 }
 
 int main() {

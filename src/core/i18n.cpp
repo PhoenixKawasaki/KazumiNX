@@ -1,8 +1,10 @@
 #include "core/i18n.hpp"
 
 #include <atomic>
+#include <cstdint>
 #include <unordered_map>
 
+#include "core/chinese_conversion.hpp"
 #include "core/i18n_table.hpp"
 #include "core/s2t_table.hpp"
 
@@ -51,6 +53,45 @@ size_t utf8CharLen(unsigned char c) {
     return 1;
 }
 
+bool looksLikeEnglishTitle(std::string_view text) {
+    bool hasAsciiLetter = false;
+    size_t i = 0;
+    while (i < text.size()) {
+        const unsigned char lead = static_cast<unsigned char>(text[i]);
+        if (lead < 0x80) {
+            if ((lead >= 'A' && lead <= 'Z') || (lead >= 'a' && lead <= 'z')) {
+                hasAsciiLetter = true;
+            }
+            ++i;
+            continue;
+        }
+        size_t len = utf8CharLen(lead);
+        if (i + len > text.size()) return false;
+        uint32_t cp = 0;
+        if (len == 2) {
+            cp = ((lead & 0x1F) << 6) | (static_cast<unsigned char>(text[i + 1]) & 0x3F);
+        } else if (len == 3) {
+            cp = ((lead & 0x0F) << 12) |
+                 ((static_cast<unsigned char>(text[i + 1]) & 0x3F) << 6) |
+                 (static_cast<unsigned char>(text[i + 2]) & 0x3F);
+        } else if (len == 4) {
+            cp = ((lead & 0x07) << 18) |
+                 ((static_cast<unsigned char>(text[i + 1]) & 0x3F) << 12) |
+                 ((static_cast<unsigned char>(text[i + 2]) & 0x3F) << 6) |
+                 (static_cast<unsigned char>(text[i + 3]) & 0x3F);
+        }
+        // CJK ideographs, kana, Hangul, CJK punctuation and full-width forms
+        // disqualify a title from being used as the English alias.
+        if ((cp >= 0x2E80 && cp <= 0x30FF) || (cp >= 0x3400 && cp <= 0x9FFF) ||
+            (cp >= 0xAC00 && cp <= 0xD7AF) || (cp >= 0xF900 && cp <= 0xFAFF) ||
+            (cp >= 0xFF00 && cp <= 0xFFEF)) {
+            return false;
+        }
+        i += len;
+    }
+    return hasAsciiLetter;
+}
+
 }  // namespace
 
 UiLanguage uiLanguage() { return static_cast<UiLanguage>(gLanguage.load()); }
@@ -92,6 +133,35 @@ UiLanguage uiLanguageFromCode(std::string_view code) {
         return UiLanguage::ZhHant;
     }
     return UiLanguage::ZhHans;
+}
+
+const char* titleLanguageCode(TitleLanguage language) {
+    switch (language) {
+        case TitleLanguage::ZhHant: return "zh-Hant";
+        case TitleLanguage::English: return "en";
+        default: return "zh-Hans";
+    }
+}
+
+TitleLanguage titleLanguageFromCode(std::string_view code) {
+    if (code == "en" || code == "en-US" || code == "en-GB") return TitleLanguage::English;
+    if (code == "zh-Hant" || code == "zh-TW" || code == "zh-HK") return TitleLanguage::ZhHant;
+    return TitleLanguage::ZhHans;
+}
+
+std::string animeTitleForLanguage(const std::string& preferred,
+                                  const std::string& originalName,
+                                  const std::string& englishTitle,
+                                  TitleLanguage language) {
+    switch (language) {
+        case TitleLanguage::ZhHant: return toTraditionalChinese(preferred);
+        case TitleLanguage::English:
+            if (!englishTitle.empty()) return englishTitle;
+            if (looksLikeEnglishTitle(originalName)) return originalName;
+            if (looksLikeEnglishTitle(preferred)) return preferred;
+            return preferred;
+        default: return toSimplifiedChinese(preferred);
+    }
 }
 
 std::string toTraditionalChinese(const std::string& text) {

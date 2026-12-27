@@ -110,6 +110,7 @@ private:
     double seekNoticeUntilMs_ = 0.0;
     bool scrubbing_ = false;
     double scrubPreviewSec_ = 0.0;
+    double scrubAnchorSec_ = 0.0;
     double scrubHoldUntilMs_ = 0.0;
     bool scrubStartInBar_ = false;
     double touchSeekBaseSec_ = 0.0;

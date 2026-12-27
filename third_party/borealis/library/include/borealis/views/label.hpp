@@ -96,6 +96,9 @@ class Label : public View
     void setVerticalAlign(VerticalAlign align);
 
     void setFontSize(float value);
+    // Select a registered font id for this label. Used by icon-only navigation
+    // and other labels that need a dedicated glyph font.
+    void setFont(int value);
     void setFontQuality(float value);
     void setLineHeight(float value);
     void setTextColor(NVGcolor color);

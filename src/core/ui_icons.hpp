@@ -9,6 +9,11 @@ namespace icons {
 // romfs:/material/MaterialIcons-Regular.ttf).
 constexpr unsigned kChevronRight = 0xE5CC;
 constexpr unsigned kSettings = 0xE8B8;
+constexpr unsigned kHome = 0xE88A;
+constexpr unsigned kTimeline = 0xE922;
+constexpr unsigned kSearch = 0xE8B6;
+constexpr unsigned kFavorite = 0xE87D;
+constexpr unsigned kFavoriteBorder = 0xE87E;
 constexpr unsigned kPalette = 0xE40A;
 constexpr unsigned kStar = 0xE838;
 constexpr unsigned kStarBorder = 0xE83A;

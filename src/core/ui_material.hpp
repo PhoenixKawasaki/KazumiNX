@@ -64,18 +64,15 @@ constexpr float iconChipPaddingH = 12.0f;
 // Card trash controls are slim neutral side rails matching the full height of
 // the clickable card to their left; only the glyph is scaled 22 -> 33px (1.5x).
 constexpr float cardDeleteWidth = 56.0f;
-// Card scale wave: card dimensions and in-card titles are 1.15x the prior
-// baseline; the rating/meta line is 1.20x.
-// Dense poster grid: +0.01 steps from 1.05 reached the maximum fitting five
-// cards at 1.08. Row width = 5 * (174*1.08 + 12 right margin) = 999.6px,
-// within the 1000px content width (1280 - 224 sidebar - 56 horizontal pad).
-// The next 1.09 step would be 1008.3px and wrap. In-card fonts stay unchanged.
-constexpr float posterCardWidth = 187.92f;      // 174 * 1.08
-constexpr float posterCardHeight = 302.4f;      // 280 * 1.08
-constexpr float posterCoverWidth = 166.32f;     // 154 * 1.08
-constexpr float posterCoverHeight = 221.4f;     // 205 * 1.08
-constexpr float posterTitleFontSize = 18.4f;    // 16 * 1.15
-constexpr float posterRatingFontSize = 16.8f;   // 14 * 1.20
+// Kazumi icon-rail wave: the text sidebar (224px) became an 80px icon rail,
+// so the freed width goes to larger cards. Row width = 5 * (215 + 12 margin)
+// = 1135px, within 1160px content width (1280 - 80 sidebar - 40 padding).
+constexpr float posterCardWidth = 215.0f;       // 1.144x prior 187.92
+constexpr float posterCardHeight = 346.0f;      // same aspect ratio
+constexpr float posterCoverWidth = 190.0f;      // preserves 0.751 poster ratio
+constexpr float posterCoverHeight = 253.0f;
+constexpr float posterTitleFontSize = 20.0f;    // slightly larger than 18.4
+constexpr float posterRatingFontSize = 17.5f;
 // Timeline/history landscape rows: slimmer rail, larger poster thumbnail.
 constexpr float historyCardHeight = 124.0f;
 constexpr float historyCoverWidth = 80.0f;

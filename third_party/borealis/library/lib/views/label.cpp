@@ -404,6 +404,13 @@ void Label::setFontSize(float value)
     this->invalidate();
 }
 
+void Label::setFont(int value)
+{
+    this->font = value;
+
+    this->invalidate();
+}
+
 void Label::setFontQuality(float value)
 {
     this->fontQuality = value;

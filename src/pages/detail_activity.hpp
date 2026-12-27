@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/bangumi.hpp"
+#include "core/i18n.hpp"
 #include "core/rule_engine.hpp"
 #include "core/source_selector.hpp"
 
@@ -31,11 +32,10 @@ private:
 
     void renderRuleBar();
     void loadSubjectDetails();
-    void loadSubjectCharacters();
     void loadSubjectRelations();
-    void loadSubjectComments();
-    void loadMoreSubjectComments();
-    void renderSubjectComments();
+    void updateDetailTitle();
+    void refreshTitleLanguageChips();
+    void loadEnglishTitleIfNeeded();
     std::string ruleChipText(size_t index) const;
     void refreshRuleChipStyles();
 
@@ -76,16 +76,14 @@ private:
     brls::Label* favIconLabel_ = nullptr;
     brls::Box* favStatusBtn_ = nullptr;
     brls::Label* favStatusLabel_ = nullptr;
+    brls::Label* titleLabel_ = nullptr;
+    std::vector<brls::Box*> titleLanguageChips_;
+    std::vector<brls::Label*> titleLanguageLabels_;
+    TitleLanguage titleLanguage_ = TitleLanguage::ZhHans;
+    std::string englishTitle_;
+    bool englishTitleLoading_ = false;
     brls::Box* tagsBox_ = nullptr;
-    brls::Box* summaryBox_ = nullptr;
-    brls::Label* summaryBody_ = nullptr;
-    brls::Box* staffBox_ = nullptr;
-    brls::Box* charactersBox_ = nullptr;
     brls::Box* relationsBox_ = nullptr;
-    brls::Box* commentsBox_ = nullptr;
-    std::vector<SubjectComment> commentsItems_;
-    int commentsTotal_ = 0;
-    bool commentsLoading_ = false;
     bool resolvingEpisode_ = false;
     brls::Label* statusLabel_ = nullptr;
     brls::Box* ruleBar_ = nullptr;
