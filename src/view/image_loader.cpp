@@ -1,5 +1,10 @@
 #include "view/image_loader.hpp"
 
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+
 #include "core/bangumi.hpp"
 #include "core/curl_http.hpp"
 #include "core/ech_client.hpp"
@@ -31,8 +36,109 @@ void ImageLoader::setCacheCapacityMb(int megabytes) {
     if (megabytes < 0) megabytes = 0;
     std::lock_guard<std::mutex> lk(mu_);
     cache_.setCapacityBytes(static_cast<size_t>(megabytes) * 1024ull * 1024ull);
+    diskCacheLimitBytes_ = static_cast<size_t>(megabytes) * 1024ull * 1024ull;
+    diskTrim();
     brls::Logger::info("Cover memory cache capacity={}MB entries={} used={}B", megabytes,
                        cache_.size(), cache_.usedBytes());
+}
+
+namespace {
+std::filesystem::path coverDiskDir() {
+    return std::filesystem::path("sdmc:/switch/KazumiNX/cache/covers");
+}
+
+std::string coverDiskFile(const std::string& url) {
+    uint64_t hash = 1469598103934665603ull;
+    for (unsigned char c : url) {
+        hash ^= c;
+        hash *= 1099511628211ull;
+    }
+    char name[32];
+    std::snprintf(name, sizeof(name), "%016llx.img", static_cast<unsigned long long>(hash));
+    return name;
+}
+}  // namespace
+
+bool ImageLoader::diskGet(const std::string& url, std::vector<uint8_t>& out) {
+    if (diskCacheLimitBytes_ == 0) return false;
+    const auto path = coverDiskDir() / coverDiskFile(url);
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    f.seekg(0, std::ios::end);
+    const auto size = f.tellg();
+    if (size <= 0 || size > static_cast<std::streamoff>(2 * 1024 * 1024)) return false;
+    f.seekg(0, std::ios::beg);
+    out.resize(static_cast<size_t>(size));
+    f.read(reinterpret_cast<char*>(out.data()), size);
+    if (!f) { out.clear(); return false; }
+    // Touch mtime for approximate LRU; eviction always removes oldest files.
+    std::error_code ec;
+    std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now(), ec);
+    return true;
+}
+
+void ImageLoader::diskTrim() {
+    std::error_code ec;
+    const auto dir = coverDiskDir();
+    if (!std::filesystem::exists(dir, ec)) {
+        diskCacheUsedBytes_ = 0;
+        diskCacheScanned_ = true;
+        return;
+    }
+    struct Item { std::filesystem::file_time_type time; uintmax_t size; std::filesystem::path path; };
+    std::vector<Item> items;
+    size_t total = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (ec || !entry.is_regular_file(ec)) continue;
+        if (entry.path().extension() != ".img") continue;
+        const auto size = entry.file_size(ec);
+        const auto time = entry.last_write_time(ec);
+        if (ec) continue;
+        items.push_back({time, size, entry.path()});
+        total += static_cast<size_t>(size);
+    }
+    std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+        return a.time < b.time;
+    });
+    for (const auto& item : items) {
+        if (total <= diskCacheLimitBytes_) break;
+        std::filesystem::remove(item.path, ec);
+        if (!ec) total -= static_cast<size_t>(item.size);
+    }
+    diskCacheUsedBytes_ = total;
+    diskCacheScanned_ = true;
+}
+
+void ImageLoader::diskPut(const std::string& url, const std::vector<uint8_t>& bytes) {
+    if (diskCacheLimitBytes_ == 0 || bytes.empty() || bytes.size() > diskCacheLimitBytes_) return;
+    std::error_code ec;
+    const auto dir = coverDiskDir();
+    std::filesystem::create_directories(dir, ec);
+    if (ec) return;
+    if (!diskCacheScanned_) diskTrim();
+    const auto path = dir / coverDiskFile(url);
+    const bool existed = std::filesystem::exists(path, ec);
+    if (existed) {
+        const auto oldSize = std::filesystem::file_size(path, ec);
+        if (!ec) diskCacheUsedBytes_ = diskCacheUsedBytes_ > oldSize
+            ? diskCacheUsedBytes_ - static_cast<size_t>(oldSize) : 0;
+    }
+    const auto tmp = path.string() + ".tmp";
+    {
+        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+        if (!f) return;
+        f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        if (!f.good()) return;
+    }
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::remove(path, ec);
+        ec.clear();
+        std::filesystem::rename(tmp, path, ec);
+        if (ec) { std::filesystem::remove(tmp, ec); return; }
+    }
+    diskCacheUsedBytes_ += bytes.size();
+    diskTrim();
 }
 
 void ImageLoader::shutdown() {
@@ -59,6 +165,12 @@ void ImageLoader::load(brls::Image* target, const std::string& url,
         std::vector<uint8_t> cached;
         if (cache_.get(url, cached)) {
             brls::Logger::info("ImageLoader cache hit url={}", url);
+            target->setImageFromMem(cached.data(), static_cast<int>(cached.size()));
+            return;
+        }
+        if (diskGet(url, cached)) {
+            cache_.put(url, cached);
+            brls::Logger::info("ImageLoader disk cache hit url={} bytes={}", url, cached.size());
             target->setImageFromMem(cached.data(), static_cast<int>(cached.size()));
             return;
         }
@@ -146,7 +258,13 @@ void ImageLoader::workerLoop() {
         {
             std::lock_guard<std::mutex> lk(mu_);
             std::vector<uint8_t> cached;
-            if (cache_.get(task.url, cached)) {
+            bool hit = cache_.get(task.url, cached);
+            if (!hit && diskGet(task.url, cached)) {
+                cache_.put(task.url, cached);
+                hit = true;
+                brls::Logger::info("ImageLoader disk cache hit url={} bytes={}", task.url, cached.size());
+            }
+            if (hit) {
                 brls::Logger::info("ImageLoader cache hit url={}", task.url);
                 auto bytes = std::move(cached);
                 brls::sync([t = task.target, a = task.alive, url = task.url,
@@ -195,6 +313,7 @@ void ImageLoader::workerLoop() {
         {
             std::lock_guard<std::mutex> lk(mu_);
             cache_.put(task.url, bytes);
+            diskPut(task.url, bytes);
         }
 
         brls::sync([t = task.target, a = task.alive, url = task.url,

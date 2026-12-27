@@ -54,6 +54,9 @@ private:
 
     void workerLoop();
     bool downloadImage(const std::string& url, std::vector<uint8_t>& out, std::string& err);
+    bool diskGet(const std::string& url, std::vector<uint8_t>& out);
+    void diskPut(const std::string& url, const std::vector<uint8_t>& bytes);
+    void diskTrim();
 
     std::mutex mu_;
     std::condition_variable cv_;
@@ -63,6 +66,9 @@ private:
     bool stopping_ = false;
 
     ByteCoverCache cache_;
+    size_t diskCacheLimitBytes_ = 50ull * 1024ull * 1024ull;
+    size_t diskCacheUsedBytes_ = 0;
+    bool diskCacheScanned_ = false;
     std::atomic<int> preferredRoute_{0};
 };
 

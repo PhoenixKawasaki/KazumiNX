@@ -12,6 +12,7 @@
 namespace kazumi {
 
 class VideoView;
+class LoadingPoolView;
 
 struct PlayRequest {
     std::string title;
@@ -48,7 +49,6 @@ private:
     void seekAbsoluteWithOsd(double targetSec);
     void showGestureNotice(const std::string& title, const std::string& detail, double ms = 1500.0);
     void handleSeekInput(double seconds);
-    void pollHeldSeekRelease(double now);
     void beginDpadSeek(int direction);
     void tickDpadSeekDrag();
     void finishDpadSeek(bool commit);
@@ -100,6 +100,10 @@ private:
     brls::Box* seekNoticeBox_ = nullptr;
     brls::Label* seekNoticeTitleLabel_ = nullptr;
     brls::Label* seekNoticeDetailLabel_ = nullptr;
+    brls::Box* bufferingPopup_ = nullptr;
+    brls::Label* bufferingTitleLabel_ = nullptr;
+    brls::Label* bufferingDetailLabel_ = nullptr;
+    LoadingPoolView* loadingPool_ = nullptr;
     double seekNoticeUntilMs_ = 0.0;
     bool scrubbing_ = false;
     double scrubPreviewSec_ = 0.0;
@@ -113,12 +117,6 @@ private:
     bool touchLongPressActive_ = false;
     double touchLongPressRestoreSpeed_ = 1.0;
     double brightnessNoticeUntilMs_ = 0.0;
-    int heldSeekDirection_ = 0;
-    bool heldSeekScrubActive_ = false;
-    double heldSeekStartMs_ = 0.0;
-    double heldSeekLastInputMs_ = 0.0;
-    double heldSeekLastStepMs_ = 0.0;
-    double heldSeekAnchorSec_ = 0.0;
     int dpadSeekDirection_ = 0;
     bool dpadSeekDragging_ = false;
     bool dpadSeekBlocked_ = false;

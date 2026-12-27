@@ -46,7 +46,7 @@ void reportUserActiveForVideo() {
 }
 
 constexpr const char* kPlayerHint =
-    "A 暂停 · X 弹幕 · Y OSD · L/R 点按±5s/长按拖动 · ←/→ 长按拖动 · L3 透明度 · R3 静音 · + 弹幕速度 · − 弹幕字号 · ↑/↓ 音量 · B 返回";
+    "A 暂停 · X 弹幕 · Y OSD · L/R ±5秒 · ←/→ 长按拖动 · L3 透明度 · R3 静音 · + 弹幕速度 · − 弹幕字号 · ↑/↓ 音量 · B 返回";
 constexpr float kDanmakuOsdBottomInset = 142.0f;
 constexpr float kDanmakuOsdTopInset = 92.0f;
 constexpr float kProgressHandleSize = 36.0f;
@@ -149,6 +149,77 @@ std::vector<DanmakuEntry> makeDemoDanmaku() {
 
 }  // namespace
 
+// Bottom-up water reservoir used by the buffering OSD. The fill level is the
+// current mpv cache-buffering percentage; wave motion reacts subtly to the
+// measured transfer rate. Drawn with the same translucent navy/neutral palette
+// as the rest of the player OSD.
+class LoadingPoolView : public brls::View {
+public:
+    void setLoadState(int percent, double bytesPerSecond) {
+        level_ = std::max(0, std::min(100, percent)) / 100.0f;
+        flow_ = static_cast<float>(std::max(0.0, bytesPerSecond));
+        invalidate();
+    }
+
+    void draw(NVGcontext* vg, float x, float y, float width, float height,
+              brls::Style, brls::FrameContext*) override {
+        constexpr float radius = 8.0f;
+        nvgSave(vg);
+        nvgScissor(vg, x, y, width, height);
+        nvgBeginPath(vg);
+        nvgRoundedRect(vg, x, y, width, height, radius);
+        nvgFillColor(vg, nvgRGBA(12, 16, 24, 175));
+        nvgFill(vg);
+
+        const float time = static_cast<float>(brls::getCPUTimeUsec()) / 1000000.0f;
+        const float flow = std::min(1.0f, std::log1p(flow_ / 65536.0f) / 8.0f);
+        const float phase = time * (2.2f + 2.8f * flow);
+        const float amplitude = 1.6f + 2.2f * flow;
+        const float displayLevel = std::max(level_, 0.035f);
+        const float surface = y + height * (1.0f - displayLevel);
+        nvgSave(vg);
+        nvgIntersectScissor(vg, x + 1.0f, y + 1.0f, width - 2.0f, height - 2.0f);
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, x - 2.0f, surface);
+        for (float px = 0.0f; px <= width + 4.0f; px += 4.0f) {
+            const float nx = px / std::max(1.0f, width);
+            const float wave = std::sin(nx * 12.6f + phase) * amplitude +
+                               std::sin(nx * 22.0f - phase * 0.63f) * amplitude * 0.38f;
+            nvgLineTo(vg, x + px, surface + wave);
+        }
+        nvgLineTo(vg, x + width + 4.0f, y + height + 2.0f);
+        nvgLineTo(vg, x - 2.0f, y + height + 2.0f);
+        nvgClosePath(vg);
+        nvgFillColor(vg, nvgRGBA(180, 200, 220, 175));
+        nvgFill(vg);
+        // A few rising bubbles make the fill feel like water rather than a
+        // plain progress bar, even while the percentage is small.
+        for (int i = 0; i < 6; ++i) {
+            const float bx = x + width * (0.12f + 0.15f * static_cast<float>(i));
+            const float span = std::max(10.0f, y + height - surface - 5.0f);
+            const float rise = std::fmod(time * (9.0f + flow * 18.0f + i * 1.3f) + i * 17.0f,
+                                         span);
+            const float by = y + height - 4.0f - rise;
+            if (by < surface + 2.0f) continue;
+            nvgBeginPath(vg);
+            nvgCircle(vg, bx, by, 1.4f + (i % 3) * 0.55f);
+            nvgFillColor(vg, nvgRGBA(245, 248, 255, 140));
+            nvgFill(vg);
+        }
+        nvgRestore(vg);
+        nvgBeginPath(vg);
+        nvgRoundedRect(vg, x + 0.5f, y + 0.5f, width - 1.0f, height - 1.0f, radius);
+        nvgStrokeColor(vg, nvgRGBA(200, 214, 230, 64));
+        nvgStrokeWidth(vg, 1.0f);
+        nvgStroke(vg);
+        nvgRestore(vg);
+    }
+
+private:
+    float level_ = 0.0f;
+    float flow_ = 0.0f;
+};
+
 PlayerActivity::PlayerActivity(PlayRequest req)
     : req_(std::move(req)), lastPositionSec_(req_.startPositionSec) {
     brls::suppressAnalogStickNavigation = true;
@@ -244,6 +315,48 @@ brls::View* PlayerActivity::createContentView() {
     seekNoticeBox_->addView(seekNoticeDetailLabel_);
     seekOverlay->addView(seekNoticeBox_);
     root->addView(seekOverlay);
+
+    // Buffering popup: a neutral translucent reservoir fills bottom-up with the
+    // mpv cache-buffering percentage while the speed reads out live.
+    auto* bufferingOverlay = new brls::Box(brls::Axis::ROW);
+    bufferingOverlay->setPositionType(brls::PositionType::ABSOLUTE);
+    bufferingOverlay->setPositionTop(0);
+    bufferingOverlay->setPositionLeft(0);
+    bufferingOverlay->setWidthPercentage(100);
+    bufferingOverlay->setHeightPercentage(100);
+    bufferingOverlay->setAlignItems(brls::AlignItems::CENTER);
+    bufferingOverlay->setJustifyContent(brls::JustifyContent::CENTER);
+    bufferingOverlay->setFocusable(false);
+    bufferingPopup_ = new brls::Box(brls::Axis::COLUMN);
+    bufferingPopup_->setId("player-buffering-popup");
+    bufferingPopup_->setAlignItems(brls::AlignItems::CENTER);
+    bufferingPopup_->setWidth(360);
+    bufferingPopup_->setPadding(14, 26, 14, 26);
+    bufferingPopup_->setBackgroundColor(nvgRGBA(12, 16, 24, 175));
+    bufferingPopup_->setBorderColor(nvgRGBA(200, 214, 230, 64));
+    bufferingPopup_->setBorderThickness(1.0f);
+    bufferingPopup_->setFocusable(false);
+    bufferingTitleLabel_ = new brls::Label();
+    bufferingTitleLabel_->setFontSize(24);
+    bufferingTitleLabel_->setLineHeight(1.2f);
+    bufferingTitleLabel_->setTextColor(nvgRGB(245, 248, 255));
+    bufferingTitleLabel_->setText("正在缓冲 0%");
+    bufferingPopup_->addView(bufferingTitleLabel_);
+    loadingPool_ = new LoadingPoolView();
+    loadingPool_->setMarginTop(8);
+    loadingPool_->setWidth(296);
+    loadingPool_->setHeight(42);
+    bufferingPopup_->addView(loadingPool_);
+    bufferingDetailLabel_ = new brls::Label();
+    bufferingDetailLabel_->setFontSize(16);
+    bufferingDetailLabel_->setLineHeight(1.2f);
+    bufferingDetailLabel_->setMarginTop(7);
+    bufferingDetailLabel_->setTextColor(nvgRGB(180, 200, 220));
+    bufferingDetailLabel_->setText("当前网速 测速中…");
+    bufferingPopup_->addView(bufferingDetailLabel_);
+    bufferingPopup_->setVisibility(brls::Visibility::GONE);
+    bufferingOverlay->addView(bufferingPopup_);
+    root->addView(bufferingOverlay);
 
     buildBottomOsd(root);
     setOsdShown(true);
@@ -450,65 +563,8 @@ void PlayerActivity::seekAbsoluteWithOsd(double targetSec) {
 }
 
 void PlayerActivity::handleSeekInput(double seconds) {
-    const double now = nowMs();
-    const int direction = seconds >= 0.0 ? 1 : -1;
-    if (dpadSeekDirection_ != 0) return;
-    if (heldSeekScrubActive_ && heldSeekDirection_ != direction) return;
-    // L/R fresh press: fixed ±5 seconds and immediate commit.
-    if (heldSeekDirection_ != direction || now - heldSeekLastInputMs_ > 300.0) {
-        heldSeekDirection_ = direction;
-        heldSeekScrubActive_ = false;
-        heldSeekStartMs_ = now;
-        heldSeekLastInputMs_ = now;
-        heldSeekLastStepMs_ = now;
-        seekRelativeWithOsd(seconds);
-        heldSeekAnchorSec_ = scrubPreviewSec_;
-        return;
-    }
-    // Controller auto-repeat (first repeat ~250ms, then every100ms) extends a
-    // normal tap into the wiliwili-style accelerated drag after the hold
-    // threshold. Nothing is sent to mpv until release.
-    heldSeekLastInputMs_ = now;
-    const double heldForMs = now - heldSeekStartMs_;
-    if (heldForMs < 180.0) return;
-    const auto st = MpvCore::instance().stats();
-    const double duration = st.duration > 0.0 ? st.duration : lastDurationSec_;
-    if (!(duration > 0.0)) return;
-    if (!heldSeekScrubActive_) {
-        heldSeekScrubActive_ = true;
-        scrubbing_ = true;  // enlarges Little-N thumb and shows amber preview
-        seekNoticeUntilMs_ = 0.0;
-        heldSeekLastStepMs_ = now;
-        brls::Logger::info("Player OSD held seek begin direction={} base={:.1f}",
-                           direction > 0 ? "forward" : "back", scrubPreviewSec_);
-        return;
-    }
-    double dt = (now - heldSeekLastStepMs_) / 1000.0;
-    heldSeekLastStepMs_ = now;
-    if (dt < 0.0) dt = 0.0;
-    scrubPreviewSec_ = advanceSeekDrag(scrubPreviewSec_, heldSeekAnchorSec_, direction,
-                                       dt, duration);
-    scrubHoldUntilMs_ = 0.0;
-    touchOsd();
-    updateOsd();
-}
-
-void PlayerActivity::pollHeldSeekRelease(double now) {
-    (void)now;
-    if (heldSeekDirection_ == 0) return;
-    const auto& buttons = brls::Application::getControllerState().buttons;
-    const bool stillHeld = heldSeekDirection_ < 0 ? buttons[brls::BUTTON_LB]
-                                                  : buttons[brls::BUTTON_RB];
-    if (stillHeld) return;
-    const bool wasDragging = heldSeekScrubActive_;
-    heldSeekDirection_ = 0;
-    heldSeekScrubActive_ = false;
-    if (wasDragging && scrubbing_) {
-        const double target = scrubPreviewSec_;
-        scrubbing_ = false;
-        brls::Logger::info("Player OSD held seek release target={:.1f}", target);
-        seekAbsoluteWithOsd(target);
-    }
+    // L/R are one-shot shoulders: exactly ±5 seconds per press, no repeat.
+    seekRelativeWithOsd(seconds);
 }
 
 void PlayerActivity::beginDpadSeek(int direction) {
@@ -528,7 +584,7 @@ void PlayerActivity::beginDpadSeek(int direction) {
     }
     const double now = nowMs();
     if (dpadSeekDirection_ == 0) {
-        if (heldSeekScrubActive_ || scrubbing_) return;
+        if (scrubbing_) return;
         const auto st = MpvCore::instance().stats();
         dpadSeekDirection_ = direction;
         dpadSeekDragging_ = false;
@@ -738,15 +794,15 @@ void PlayerActivity::onContentAvailable() {
         updateOsd();
         return true;
     });
-    // L/R: tap ±5s, hold for graded wiliwili-style drag; release commits.
+    // L/R: fixed one-shot ±5 seconds (no long-press drag).
     root->registerAction("后退5秒 (L)", brls::BUTTON_LB, [this](brls::View*) {
         handleSeekInput(-5.0);
         return true;
-    }, false, true);
+    });
     root->registerAction("前进5秒 (R)", brls::BUTTON_RB, [this](brls::View*) {
         handleSeekInput(5.0);
         return true;
-    }, false, true);
+    });
     // ZL/ZR are deliberately consumed with no seeking action.
     root->registerAction("禁用 ZL", brls::BUTTON_LT, [](brls::View*) { return true; });
     root->registerAction("禁用 ZR", brls::BUTTON_RT, [](brls::View*) { return true; });
@@ -1036,9 +1092,6 @@ void PlayerActivity::onContentAvailable() {
     seekDragTimer_.setCallback([this]() { tickDpadSeekDrag(); });
     touchOsd();  // 播放开始时先显示 OSD 5 秒，再进入自动隐藏
     osdTimer_.setCallback([this]() {
-        // Repeats of L/R refresh heldSeekLastInputMs_; a quiet period means
-        // release, so commit the accelerated shoulder drag once.
-        pollHeldSeekRelease(nowMs());
         if (backConfirmArmed_ && nowMs() - lastBackMs_ > 2500.0) {
             backConfirmArmed_ = false;
             if (hintLabel_) hintLabel_->setText(kPlayerHint);
@@ -1081,6 +1134,20 @@ void PlayerActivity::updateOsd() {
             "Player OSD loading speed={:.0f}B/s cache={:.1f}s state={} pausedForCache={}",
             st.cacheSpeed, st.cacheTime, st.cacheBufferingState, st.pausedForCache);
         lastBufferingLogMs_ = now;
+    }
+    if (bufferingPopup_ && bufferingTitleLabel_ && bufferingDetailLabel_ && loadingPool_) {
+        const bool showBuffering = loadingNow && osdVisible_ && osdShown_;
+        bufferingPopup_->setVisibility(showBuffering ? brls::Visibility::VISIBLE
+                                                     : brls::Visibility::GONE);
+        if (showBuffering) {
+            const int percent = std::max(0, std::min(100, st.cacheBufferingState));
+            bufferingTitleLabel_->setText(playbackStarted_ ? "正在缓冲 " + std::to_string(percent) + "%"
+                                                            : "正在加载 " + std::to_string(percent) + "%");
+            std::string detail = "当前网速 " + fmtTransferRate(st.cacheSpeed);
+            if (st.cacheTime > 0.0) detail += " · 已缓冲至 " + fmtTime(st.cacheTime);
+            bufferingDetailLabel_->setText(detail);
+            loadingPool_->setLoadState(percent, st.cacheSpeed);
+        }
     }
     if (playbackError != 0 || playbackFinished) {
         // Do not leave a failed source as a silent frozen picture: keep the
@@ -1142,7 +1209,7 @@ void PlayerActivity::updateOsd() {
                 : std::string("松开确认定位"));
             seekNoticeUntilMs_ = now + 1000.0;
         }
-        seekNoticeBox_->setVisibility(now < seekNoticeUntilMs_ ? brls::Visibility::VISIBLE
+        seekNoticeBox_->setVisibility(!loadingNow && now < seekNoticeUntilMs_ ? brls::Visibility::VISIBLE
                                                                : brls::Visibility::GONE);
     }
     if (titleLabel_) {
