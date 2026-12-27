@@ -27,7 +27,6 @@ struct PlayerPreferences {
     int danmakuSourceMode = 0;
     double skipIntroSec = 0.0;
     double skipOutroSec = 0.0;
-    bool englishSubtitles = true;
 };
 
 struct SearchPreferences {
@@ -94,8 +93,6 @@ public:
     void setCoverCacheSizeMb(int megabytes);
     [[nodiscard]] std::string uiLanguageCode() const;
     void setUiLanguageCode(const std::string& code);
-    [[nodiscard]] std::string titleLanguageCode() const;
-    void setTitleLanguageCode(const std::string& code);
 
     // Bangumi personal-access-token authorization (local only).
     [[nodiscard]] std::string bangumiAccessToken() const;
@@ -122,7 +119,6 @@ private:
     SearchPreferences searchPrefs_;
     int coverCacheMb_ = 50;
     std::string uiLanguage_ = "zh-Hans";
-    std::string titleLanguage_ = "zh-Hans";
     std::string bangumiToken_;
     std::string bangumiUsername_;
     int bangumiUserId_ = 0;

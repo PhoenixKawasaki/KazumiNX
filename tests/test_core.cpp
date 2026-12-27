@@ -8,6 +8,7 @@
 #include <string>
 
 #include "core/bangumi.hpp"
+#include "core/anime_title.hpp"
 #include "core/bangumi_sync.hpp"
 #include "core/animeko_playback_source.hpp"
 #include "core/anikoto_english_source.hpp"
@@ -644,6 +645,26 @@ void testDanmakuParsing() {
     // 优先主源仍是首个成功源，便于用户明确偏好时保留旧行为。
     auto pref = kazumi::DanmakuSourceRegistry::loadModeWith({bad, a, b}, 42, 1, "样本", 1);
     EXPECT(pref.ok() && pref.sourceName == "主源" && pref.result.entries.size() == 2);
+    // Language anchoring for danmaku: English keeps only English entries;
+    // Traditional Chinese converts the same pool instead of forcing simplified.
+    auto languagePool = std::make_shared<MergeFake>();
+    languagePool->name_ = "语言源";
+    languagePool->entries_.push_back(kazumi::DanmakuEntry{1.0, 1, 0xFFFFFF, "Hello there!", ""});
+    languagePool->entries_.push_back(kazumi::DanmakuEntry{2.0, 1, 0xFFFFFF, "简体", ""});
+    languagePool->entries_.push_back(kazumi::DanmakuEntry{3.0, 1, 0xFFFFFF, "Mixed 中文", ""});
+    kazumi::setUiLanguage(kazumi::UiLanguage::English);
+    auto englishOnly = kazumi::DanmakuSourceRegistry::loadModeWith({languagePool}, 42, 1, "样本", 0);
+    EXPECT(englishOnly.ok() && englishOnly.result.entries.size() == 1);
+    if (!englishOnly.result.entries.empty()) {
+        EXPECT(englishOnly.result.entries[0].message == "Hello there!");
+    }
+    kazumi::setUiLanguage(kazumi::UiLanguage::ZhHant);
+    auto traditional = kazumi::DanmakuSourceRegistry::loadModeWith({languagePool}, 42, 1, "样本", 0);
+    EXPECT(traditional.ok() && traditional.result.entries.size() == 3);
+    if (!traditional.result.entries.empty()) {
+        EXPECT(traditional.result.entries[1].message == "簡體");
+    }
+    kazumi::setUiLanguage(kazumi::UiLanguage::ZhHans);
     // 弹幕请求转换为简体中文（chConvert=1）。
     mirrorHttp.responseBody = R"({"comments":[]})";
     mirrorHttp.lastUrl.clear();
@@ -2120,19 +2141,6 @@ void testUiLanguagesAndPersistence() {
     EXPECT(store.uiLanguageCode() == "en");
     store.setUiLanguageCode("fr");
     EXPECT(store.uiLanguageCode() == "en");
-    auto subtitlePrefs = store.playerPreferences();
-    subtitlePrefs.englishSubtitles = false;
-    store.savePlayerPreferences(subtitlePrefs);
-    EXPECT(store.loadFromJsonString(store.toJsonString()));
-    EXPECT(!store.playerPreferences().englishSubtitles);
-    store.setTitleLanguageCode("zh-Hant");
-    EXPECT(store.loadFromJsonString(store.toJsonString()));
-    EXPECT(store.titleLanguageCode() == "zh-Hant");
-    store.setTitleLanguageCode("en");
-    EXPECT(store.loadFromJsonString(store.toJsonString()));
-    EXPECT(store.titleLanguageCode() == "en");
-    store.setTitleLanguageCode("bogus");
-    EXPECT(store.titleLanguageCode() == "en");
     store.loadFromJsonString("{}");
 
     EXPECT(animeTitleForLanguage("葬送的芙莉莲", "葬送のフリーレン", "",
@@ -2143,8 +2151,20 @@ void testUiLanguagesAndPersistence() {
            "ONE PIECE");
     EXPECT(animeTitleForLanguage("葬送的芙莉莲", "葬送のフリーレン", "",
                                  TitleLanguage::English) == "葬送的芙莉莲");
-    EXPECT(std::string(titleLanguageCode(TitleLanguage::ZhHant)) == "zh-Hant");
-    EXPECT(titleLanguageFromCode("en") == TitleLanguage::English);
+    kazumi::BangumiItem titleItem;
+    titleItem.name = "Frieren: Beyond Journey's End";
+    titleItem.nameCn = "葬送的芙莉莲";
+    setUiLanguage(UiLanguage::ZhHant);
+    EXPECT(displayAnimeTitle(titleItem) == "葬送的芙莉蓮");
+    setUiLanguage(UiLanguage::English);
+    EXPECT(displayAnimeTitle(titleItem) == "Frieren: Beyond Journey's End");
+    setUiLanguage(UiLanguage::ZhHans);
+    EXPECT(titleLanguageForUi(UiLanguage::ZhHans) == TitleLanguage::ZhHans);
+    EXPECT(titleLanguageForUi(UiLanguage::ZhHant) == TitleLanguage::ZhHant);
+    EXPECT(titleLanguageForUi(UiLanguage::English) == TitleLanguage::English);
+    EXPECT(looksLikeEnglishText("Hello world"));
+    EXPECT(!looksLikeEnglishText("你好"));
+    EXPECT(!looksLikeEnglishText("Hello 中文"));
 }
 
 int main() {

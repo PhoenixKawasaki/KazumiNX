@@ -17,9 +17,8 @@ const char* uiLanguageName(UiLanguage language);
 // Locale directory name used by Borealis's built-in hints/dialogs.
 const char* uiLanguageBorealisLocale(UiLanguage language);
 UiLanguage uiLanguageFromCode(std::string_view code);
+TitleLanguage titleLanguageForUi(UiLanguage language);
 
-const char* titleLanguageCode(TitleLanguage language);
-TitleLanguage titleLanguageFromCode(std::string_view code);
 // Detail-page anime title localization. Simplified/Traditional convert the
 // preferred display title; English prefers known English metadata and falls
 // back to the original/display title when none is available.
@@ -34,5 +33,8 @@ std::string uiText(std::string_view zhHans);
 std::string uiFormat(std::string_view zhHansTemplate,
                      std::initializer_list<std::string> arguments);
 std::string toTraditionalChinese(const std::string& text);
+// True when text has an ASCII letter and no CJK/kana/Hangul/full-width text.
+// Used for English-only metadata titles and English-mode danmaku filtering.
+bool looksLikeEnglishText(std::string_view text);
 
 }  // namespace kazumi

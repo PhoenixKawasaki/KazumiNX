@@ -295,13 +295,13 @@ brls::View* PlayerActivity::createContentView() {
     bufferingLabels->setJustifyContent(brls::JustifyContent::CENTER);
     bufferingLabels->setFocusable(false);
     bufferingTitleLabel_ = new LocalizedLabel();
-    bufferingTitleLabel_->setFontSize(26);
+    bufferingTitleLabel_->setFontSize(22);
     bufferingTitleLabel_->setLineHeight(1.05f);
     bufferingTitleLabel_->setTextColor(nvgRGB(248, 250, 255));
     bufferingTitleLabel_->setText("0%");
     bufferingLabels->addView(bufferingTitleLabel_);
     bufferingDetailLabel_ = new LocalizedLabel();
-    bufferingDetailLabel_->setFontSize(12);
+    bufferingDetailLabel_->setFontSize(20);
     bufferingDetailLabel_->setLineHeight(1.2f);
     bufferingDetailLabel_->setMarginTop(2);
     bufferingDetailLabel_->setTextColor(nvgRGB(200, 214, 230));
@@ -1038,14 +1038,12 @@ void PlayerActivity::onContentAvailable() {
     });
 
     MpvCore::instance().play(req_.url, req_.headers, req_.startPositionSec);
-    if (!req_.subtitlePath.empty() && prefs.englishSubtitles) {
+    if (!req_.subtitlePath.empty()) {
         MpvCore::instance().addSubtitle(req_.subtitlePath, req_.subtitleLabel,
                                         req_.subtitleLanguage);
         brls::Logger::info("Player English subtitle attached lang={} label={} source={}",
                            req_.subtitleLanguage, req_.subtitleLabel,
                            req_.subtitlePath.substr(req_.subtitlePath.rfind('/') + 1));
-    } else if (!req_.subtitlePath.empty()) {
-        brls::Logger::info("Player English subtitle attached=no preference=off");
     }
     brls::Logger::info("Player opened subject={} ep={}", req_.bgmSubjectId, req_.episode);
     if (req_.startPositionSec > 0.0) {

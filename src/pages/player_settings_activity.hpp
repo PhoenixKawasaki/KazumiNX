@@ -22,7 +22,6 @@ private:
     brls::Label* danmakuSourceLabel_ = nullptr;
     brls::Label* skipIntroLabel_ = nullptr;
     brls::Label* skipOutroLabel_ = nullptr;
-    brls::Label* subtitleLabel_ = nullptr;
 };
 
 }  // namespace kazumi

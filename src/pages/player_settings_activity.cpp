@@ -81,9 +81,6 @@ void PlayerSettingsActivity::refreshSummary() {
              number(prefs.skipIntroSec, "%.0f"), number(prefs.skipOutroSec, "%.0f")}));
     }
     if (muteLabel_) muteLabel_->setText(prefs.muted ? "静音：开" : "静音：关");
-    if (subtitleLabel_) {
-        subtitleLabel_->setText(prefs.englishSubtitles ? "英文字幕：开" : "英文字幕：关");
-    }
     if (opacityLabel_) {
         char buf[32];
         std::snprintf(buf, sizeof(buf), "%.0f", prefs.danmakuOpacity * 100.0);
@@ -189,17 +186,6 @@ brls::View* PlayerSettingsActivity::createContentView() {
     }, &muteLabel_);
     mute->setId("ps-mute");
     root->addView(mute);
-
-    auto* subtitles = makeSettingRow(
-        "英文字幕：开",
-        "仅对自带 English 软字幕的英文源生效；关闭后不自动挂载字幕", [this, change]() {
-            change([](PlayerPreferences& p) { p.englishSubtitles = !p.englishSubtitles; });
-            brls::Logger::info("Player settings English subtitles {}",
-                               LocalStore::instance().playerPreferences().englishSubtitles ? "on"
-                                                                                           : "off");
-        }, &subtitleLabel_);
-    subtitles->setId("ps-english-subtitles");
-    root->addView(subtitles);
 
     auto* opacity = makeSettingRow(
         "弹幕透明度：100%", "100% / 70% / 40% 循环", [this, change]() {

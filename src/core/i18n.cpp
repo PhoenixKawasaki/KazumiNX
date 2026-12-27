@@ -135,18 +135,16 @@ UiLanguage uiLanguageFromCode(std::string_view code) {
     return UiLanguage::ZhHans;
 }
 
-const char* titleLanguageCode(TitleLanguage language) {
+TitleLanguage titleLanguageForUi(UiLanguage language) {
     switch (language) {
-        case TitleLanguage::ZhHant: return "zh-Hant";
-        case TitleLanguage::English: return "en";
-        default: return "zh-Hans";
+        case UiLanguage::ZhHant: return TitleLanguage::ZhHant;
+        case UiLanguage::English: return TitleLanguage::English;
+        default: return TitleLanguage::ZhHans;
     }
 }
 
-TitleLanguage titleLanguageFromCode(std::string_view code) {
-    if (code == "en" || code == "en-US" || code == "en-GB") return TitleLanguage::English;
-    if (code == "zh-Hant" || code == "zh-TW" || code == "zh-HK") return TitleLanguage::ZhHant;
-    return TitleLanguage::ZhHans;
+bool looksLikeEnglishText(std::string_view text) {
+    return looksLikeEnglishTitle(text);
 }
 
 std::string animeTitleForLanguage(const std::string& preferred,

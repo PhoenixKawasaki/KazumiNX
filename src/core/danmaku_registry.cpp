@@ -1,6 +1,7 @@
 #include "core/danmaku_registry.hpp"
 #include "core/chinese_conversion.hpp"
 #include "core/danmaku_text.hpp"
+#include "core/i18n.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -29,11 +30,28 @@ std::string mergeEntryKey(const DanmakuEntry& e) {
 }
 
 void normalizeEntries(DanmakuResult& result) {
+    const UiLanguage language = uiLanguage();
     for (auto it = result.entries.begin(); it != result.entries.end();) {
-        it->message = sanitizeDanmakuText(toSimplifiedChinese(it->message));
-        if (it->message.empty()) {
+        std::string message = it->message;
+        if (language == UiLanguage::English) {
+            // English mode never mixes Chinese/Japanese comments into the
+            // English presentation. Only already-English entries are kept;
+            // this is a filter, not a claim that a dedicated English pool
+            // exists for every title.
+            message = sanitizeDanmakuText(message);
+            if (!looksLikeEnglishText(message)) {
+                it = result.entries.erase(it);
+                continue;
+            }
+        } else {
+            message = sanitizeDanmakuText(language == UiLanguage::ZhHant
+                                              ? toTraditionalChinese(message)
+                                              : toSimplifiedChinese(message));
+        }
+        if (message.empty()) {
             it = result.entries.erase(it);
         } else {
+            it->message = std::move(message);
             ++it;
         }
     }

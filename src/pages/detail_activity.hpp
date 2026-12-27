@@ -34,7 +34,6 @@ private:
     void loadSubjectDetails();
     void loadSubjectRelations();
     void updateDetailTitle();
-    void refreshTitleLanguageChips();
     void loadEnglishTitleIfNeeded();
     std::string ruleChipText(size_t index) const;
     void refreshRuleChipStyles();
@@ -77,9 +76,6 @@ private:
     brls::Box* favStatusBtn_ = nullptr;
     brls::Label* favStatusLabel_ = nullptr;
     brls::Label* titleLabel_ = nullptr;
-    std::vector<brls::Box*> titleLanguageChips_;
-    std::vector<brls::Label*> titleLanguageLabels_;
-    TitleLanguage titleLanguage_ = TitleLanguage::ZhHans;
     std::string englishTitle_;
     bool englishTitleLoading_ = false;
     brls::Box* tagsBox_ = nullptr;

@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "core/curl_http.hpp"
+#include "core/anime_title.hpp"
 #include "core/bangumi_sync.hpp"
 #include "core/ech_http_client.hpp"
 #include "core/animeko_playback_source.hpp"
@@ -157,9 +158,7 @@ brls::Box* makeOptionChipButton(const std::string& label, bool active,
 
 }  // namespace
 
-DetailActivity::DetailActivity(BangumiItem item) : item_(std::move(item)) {
-    titleLanguage_ = titleLanguageFromCode(LocalStore::instance().titleLanguageCode());
-}
+DetailActivity::DetailActivity(BangumiItem item) : item_(std::move(item)) {}
 
 DetailActivity::~DetailActivity() {
     *alive_ = false;
@@ -167,30 +166,11 @@ DetailActivity::~DetailActivity() {
 
 void DetailActivity::updateDetailTitle() {
     if (!titleLabel_) return;
-    titleLabel_->setText(animeTitleForLanguage(
-        item_.displayName(), item_.name, englishTitle_, titleLanguage_));
-}
-
-void DetailActivity::refreshTitleLanguageChips() {
-    static const char* kTitleLanguageKeys[] = {"中简", "中繁", "英文"};
-    for (size_t i = 0; i < titleLanguageChips_.size() && i < titleLanguageLabels_.size(); ++i) {
-        const bool active = static_cast<TitleLanguage>(i) == titleLanguage_;
-        if (titleLanguageChips_[i]) {
-            titleLanguageChips_[i]->setBackgroundColor(active ? accentColor()
-                                                              : surfaceRaisedColor());
-            titleLanguageChips_[i]->setBorderColor(active ? accentColor()
-                                                          : surfaceRaisedColor());
-        }
-        if (titleLanguageLabels_[i]) {
-            titleLanguageLabels_[i]->setTextColor(active ? onAccentColor()
-                                                         : primaryTextColor());
-            titleLanguageLabels_[i]->setText(kTitleLanguageKeys[i]);
-        }
-    }
+    titleLabel_->setText(displayAnimeTitle(item_, englishTitle_));
 }
 
 void DetailActivity::loadEnglishTitleIfNeeded() {
-    if (titleLanguage_ != TitleLanguage::English || !englishTitle_.empty() ||
+    if (uiLanguage() != UiLanguage::English || !englishTitle_.empty() ||
         englishTitleLoading_) {
         return;
     }
@@ -388,34 +368,6 @@ brls::View* DetailActivity::createContentView() {
     quickRow->addView(researchChip);
     metaCol->addView(quickRow);
 
-    // Detail title language is independent from the application UI language.
-    // English uses verified English-source metadata when available and falls
-    // back to the original title, never inventing a translation.
-    auto* titleLanguageRow = new brls::Box(brls::Axis::ROW);
-    titleLanguageRow->setAlignItems(brls::AlignItems::CENTER);
-    titleLanguageRow->setMarginTop(10);
-    titleLanguageRow->setMarginBottom(2);
-    static const char* kTitleLanguageKeys[] = {"中简", "中繁", "英文"};
-    for (int i = 0; i < 3; ++i) {
-        const TitleLanguage language = static_cast<TitleLanguage>(i);
-        brls::Label* chipLabel = nullptr;
-        auto* chip = makeOptionChipButton(
-            kTitleLanguageKeys[i], language == titleLanguage_,
-            [this, language]() {
-                titleLanguage_ = language;
-                LocalStore::instance().setTitleLanguageCode(titleLanguageCode(language));
-                updateDetailTitle();
-                loadEnglishTitleIfNeeded();
-                refreshTitleLanguageChips();
-                brls::Logger::info("Detail title language {}", titleLanguageCode(language));
-            },
-            &chipLabel);
-        titleLanguageChips_.push_back(chip);
-        titleLanguageLabels_.push_back(chipLabel);
-        titleLanguageRow->addView(chip);
-    }
-    metaCol->addView(titleLanguageRow);
-
     header->addView(metaCol);
     root->addView(header);
 
@@ -474,22 +426,19 @@ void DetailActivity::onContentAvailable() {
     brls::Logger::info("Detail opened subject-{}", item_.id);
     rules_ = discoverRules();
     const bool englishUi = uiLanguage() == UiLanguage::English;
-    // In English mode the only automatic/default catalogue is the native
-    // English-softsub source; Chinese/Kazumi rules stay available by switching
-    // the interface language, so no untranslated source list leaks in.
-    if (englishUi) rules_.clear();
     // Animeko's default CSS subscription also publishes two machine-readable
     // JSON-API playback providers. Append them after regular rules so existing
     // rule order/automatic tie-breaking remains unchanged.
-    if (!englishUi) {
+    if (englishUi) {
+        // Language is the source selector: English mode exposes only the
+        // verified English-softsub source and never mixes Chinese sites in.
+        rules_.clear();
+        rules_.push_back(makeAnikotoEnglishRule());
+    } else {
         for (const auto& source : defaultAnimekoPlaySources()) {
             rules_.push_back(makeAnimekoKazumiRule(source));
         }
     }
-    // Native English source: never guesses from a site's English UI or dub
-    // label. It resolves sub servers separately and verifies the English
-    // captions in MegaPlay's track list before playback.
-    rules_.push_back(makeAnikotoEnglishRule());
     slots_.assign(rules_.size(), RuleSlot{});
     for (size_t i = 0; i < slots_.size(); ++i) {
         slots_[i].result.ruleIndex = i;
@@ -614,7 +563,7 @@ void DetailActivity::loadSubjectRelations() {
                 name->setGrow(1.0f);
                 name->setSingleLine(true);
                 name->setTextColor(primaryTextColor());
-                name->setText(relation.item.displayName());
+                name->setText(displayAnimeTitle(relation.item));
                 tile->addView(name);
                 auto* chevron = new IconLabel(icons::kChevronRight);
                 chevron->setFontSize(22);
@@ -1232,7 +1181,7 @@ void DetailActivity::resolvePlaybackCandidates(
                 LocalStore::instance().recordHistory(
                     HistoryEntry{item, candidate.episodeIndex, candidate.episodeTitle, resume});
                 PlayRequest req;
-                req.title = item.displayName() + " - " + candidate.episodeTitle;
+                req.title = displayAnimeTitle(item, englishTitle_) + " - " + candidate.episodeTitle;
                 req.subjectName = item.displayName();
                 req.url = stream.url;
                 req.headers = std::move(stream.headers);

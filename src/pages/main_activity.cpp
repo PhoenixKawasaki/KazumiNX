@@ -10,6 +10,7 @@
 #include <set>
 
 #include "core/bangumi.hpp"
+#include "core/anime_title.hpp"
 #include "core/bangumi_sync.hpp"
 #include "core/curl_http.hpp"
 #include "core/ech_http_client.hpp"
@@ -360,7 +361,7 @@ brls::View* makeBangumiCard(const BangumiItem& item, const std::string& subtitle
     auto* t = new LocalizedLabel();
     t->setFontSize(material::historyTitleFontSize);
     t->setTextColor(primaryTextColor());
-    t->setText(item.displayName());
+    t->setText(displayAnimeTitle(item));
     info->addView(t);
 
     auto* s = new LocalizedLabel();
@@ -421,7 +422,7 @@ brls::View* makePosterCard(const BangumiItem& item,
     title->setFontSize(material::posterTitleFontSize);
     title->setSingleLine(true);
     title->setTextColor(primaryTextColor());
-    title->setText(item.displayName());
+    title->setText(displayAnimeTitle(item));
     title->setMarginTop(7);
     card->addView(title);
     auto* meta = new LocalizedLabel();
@@ -505,7 +506,8 @@ brls::View* MainActivity::createContentView() {
             if (auto* label = dynamic_cast<brls::Label*>(
                     item->getView("brls/sidebar/item_label"))) {
                 label->setFont(iconFont);
-                label->setFontSize(30);
+                label->setFontSize(40);
+                label->setLineHeight(1.0f);
                 label->setHorizontalAlign(brls::HorizontalAlign::CENTER);
                 label->setVerticalAlign(brls::VerticalAlign::CENTER);
                 label->setMarginTop(0);
@@ -961,7 +963,7 @@ brls::View* MainActivity::buildFavoritesTab() {
             historyRow->addView(card);
             auto* deleteButton = makeDeleteButton(deleteId, material::historyCardHeight, [this, item]() {
                 confirmDestructive(uiFormat("删除「{0}」的观看记录？该条目的本地播放进度也会清除。",
-                                            {item.displayName()}),
+                                            {displayAnimeTitle(item)}),
                                    [this, item]() {
                     if (!LocalStore::instance().removeHistory(item.id)) return;
                     brls::Logger::info("Watch history removed from card: {}", item.id);
