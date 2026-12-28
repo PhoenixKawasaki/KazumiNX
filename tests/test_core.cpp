@@ -1722,6 +1722,742 @@ void testLocalStore() {
     EXPECT(defaultSearchPrefs.weekday2 == 0);
 }
 
+void testMultiProfileStore() {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "kazumi_multiprofile_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root, ec);
+
+    auto writeFile = [](const fs::path& path, const std::string& text) {
+        std::error_code ignore;
+        if (!path.parent_path().empty()) fs::create_directories(path.parent_path(), ignore);
+        std::ofstream file(path, std::ios::binary | std::ios::trunc);
+        file.write(text.data(), static_cast<std::streamsize>(text.size()));
+        return file.good();
+    };
+    auto readFile = [](const fs::path& path) {
+        std::ifstream file(path, std::ios::binary);
+        std::ostringstream stream;
+        stream << file.rdbuf();
+        return stream.str();
+    };
+
+    // Profile ids become directory names. Display names are separate and are
+    // limited to 64 UTF-8 code points with control characters removed.
+    EXPECT(kazumi::isValidProfileId("default"));
+    EXPECT(kazumi::isValidProfileId("p1760000000-2"));
+    EXPECT(kazumi::isValidProfileId("A_b-9"));
+    EXPECT(!kazumi::isValidProfileId(""));
+    EXPECT(!kazumi::isValidProfileId("."));
+    EXPECT(!kazumi::isValidProfileId(".."));
+    EXPECT(!kazumi::isValidProfileId("../x"));
+    EXPECT(!kazumi::isValidProfileId("a/b"));
+    EXPECT(!kazumi::isValidProfileId("a\\b"));
+    EXPECT(!kazumi::isValidProfileId("a b"));
+    EXPECT(!kazumi::isValidProfileId(std::string(65, 'a')));
+    EXPECT(kazumi::isValidProfileId(std::string(64, 'a')));
+    EXPECT(kazumi::sanitizeProfileName("  档案\t\n  一  ") == "档案 一");
+    EXPECT(kazumi::sanitizeProfileName(std::string("A\0B", 3)) == "AB");
+    EXPECT(kazumi::sanitizeProfileName("   ").empty());
+    std::string seventyChars;
+    std::string sixtyFourChars;
+    for (int i = 0; i < 70; ++i) seventyChars += "字";
+    for (int i = 0; i < 64; ++i) sixtyFourChars += "字";
+    EXPECT(kazumi::sanitizeProfileName(seventyChars) == sixtyFourChars);
+
+    // Legacy store.json migration: every old account/user and global field
+    // must survive the split, and the old file must remain intact with a
+    // byte-for-byte backup until the new index commits.
+    {
+        const fs::path base = root / "legacy";
+        fs::create_directories(base);
+        const fs::path storePath = base / "store.json";
+        const std::string legacyText = R"json({
+  "favorites": [
+    {"id": 400602, "name": "Frieren", "nameCn": "葬送的芙莉莲", "airDate": "2023-09-29", "rank": 1, "ratingScore": 9.3, "coverUrl": "https://lain.bgm.tv/a.jpg"},
+    {"id": 400603, "name": "Dungeon Meshi", "nameCn": "迷宫饭", "airDate": "2024-01-04", "rank": 2, "ratingScore": 8.9, "coverUrl": "https://lain.bgm.tv/b.jpg"}
+  ],
+  "favoriteStatus": {"400602": 3, "400603": 2},
+  "favoriteUpdatedAt": {"400602": 1700000101, "400603": 1700000102},
+  "favoriteRemovedAt": {"400603": 1700000103},
+  "history": [
+    {"item": {"id": 400602, "name": "Frieren", "nameCn": "葬送的芙莉莲", "airDate": "2023-09-29", "rank": 1, "ratingScore": 9.3, "coverUrl": "https://lain.bgm.tv/a.jpg"}, "episode": 5, "episodeTitle": "第05集", "positionSec": 321.5}
+  ],
+  "preferredRules": {"400602": "ruleA"},
+  "searchHistory": ["frieren", "芙莉莲"],
+  "playerPrefs": {"volume": 42.5, "muted": true, "danmakuOpacity": 0.7, "danmakuSpeed": 1.3, "danmakuFontScale": 1.25, "danmakuArea": 0.5, "brightness": 0.8, "danmakuSourceMode": 2, "skipOutroSec": 30.0},
+  "searchPrefs": {"sort": "heat", "tag": "日常", "tag2": "原创", "minScore": 7.0, "maxScore": 9.0, "year": 0, "yearFrom": 2021, "yearTo": 2024, "rankMax": 2500, "rankMin": 50, "weekday": 1, "weekday2": 2},
+  "coverCacheMb": 100,
+  "uiLanguage": "en",
+  "englishTitles": {"400602": "Frieren: Beyond Journey's End"},
+  "bangumiToken": "legacy-token-A",
+  "bangumiUsername": "legacy_alice",
+  "bangumiUserId": 12345
+})json";
+        EXPECT(writeFile(storePath, legacyText));
+
+        kazumi::LocalStore migrated(storePath.string());
+        EXPECT(migrated.loadSettings());
+        EXPECT(fs::exists(base / "settings.json"));
+        EXPECT(fs::exists(base / "profiles.json"));
+        EXPECT(fs::exists(base / "profiles/default/store.json"));
+        EXPECT(fs::exists(base / "store.json"));
+        EXPECT(fs::exists(base / "store.json.bak"));
+        EXPECT(readFile(base / "store.json") == legacyText);
+        EXPECT(readFile(base / "store.json.bak") == legacyText);
+        EXPECT(migrated.profiles().size() == 1);
+        EXPECT(migrated.lastUsedProfileId() == "default");
+        EXPECT(migrated.currentProfileId().empty());
+
+        const std::string settingsText = readFile(base / "settings.json");
+        const std::string profileText = readFile(base / "profiles/default/store.json");
+        EXPECT(settingsText.find("\"playerPrefs\"") != std::string::npos);
+        EXPECT(settingsText.find("\"searchPrefs\"") != std::string::npos);
+        EXPECT(settingsText.find("bangumiToken") == std::string::npos);
+        EXPECT(settingsText.find("searchHistory") == std::string::npos);
+        EXPECT(profileText.find("bangumiToken") != std::string::npos);
+        EXPECT(profileText.find("playerPrefs") == std::string::npos);
+        EXPECT(profileText.find("uiLanguage") == std::string::npos);
+
+        EXPECT(migrated.loadProfile("default"));
+        EXPECT(migrated.currentProfileId() == "default");
+        EXPECT(migrated.favorites().size() == 2);
+        EXPECT(migrated.favoriteStatus(400602) == 3);
+        EXPECT(migrated.favoriteUpdatedAt(400602) == 1700000101LL);
+        EXPECT(migrated.favoriteRemovedAt(400603) == 1700000103LL);
+        EXPECT(migrated.history().size() == 1);
+        EXPECT(migrated.history()[0].episode == 5);
+        EXPECT(migrated.history()[0].positionSec > 321.4 &&
+               migrated.history()[0].positionSec < 321.6);
+        EXPECT(migrated.preferredRule(400602) == "ruleA");
+        EXPECT(migrated.searchHistory().size() == 2);
+        EXPECT(migrated.searchHistory()[0] == "frieren");
+        EXPECT(migrated.bangumiAccessToken() == "legacy-token-A");
+        EXPECT(migrated.bangumiUsername() == "legacy_alice");
+        EXPECT(migrated.bangumiUserId() == 12345);
+        EXPECT(migrated.playerPreferences().volume > 42.4 &&
+               migrated.playerPreferences().volume < 42.6);
+        EXPECT(migrated.playerPreferences().muted);
+        EXPECT(migrated.playerPreferences().danmakuSpeed > 1.29 &&
+               migrated.playerPreferences().danmakuSpeed < 1.31);
+        EXPECT(migrated.playerPreferences().danmakuSourceMode == 2);
+        EXPECT(migrated.playerPreferences().skipOutroSec > 29.9 &&
+               migrated.playerPreferences().skipOutroSec < 30.1);
+        EXPECT(migrated.searchPreferences().sort == "heat");
+        EXPECT(migrated.searchPreferences().tag == "日常");
+        EXPECT(migrated.searchPreferences().tag2 == "原创");
+        EXPECT(migrated.searchPreferences().minScore > 6.99 &&
+               migrated.searchPreferences().minScore < 7.01);
+        EXPECT(migrated.searchPreferences().maxScore > 8.99 &&
+               migrated.searchPreferences().maxScore < 9.01);
+        EXPECT(migrated.searchPreferences().yearFrom == 2021);
+        EXPECT(migrated.searchPreferences().yearTo == 2024);
+        EXPECT(migrated.searchPreferences().rankMin == 50);
+        EXPECT(migrated.searchPreferences().rankMax == 2500);
+        EXPECT(migrated.searchPreferences().weekday == 1);
+        EXPECT(migrated.searchPreferences().weekday2 == 2);
+        EXPECT(migrated.coverCacheSizeMb() == 100);
+        EXPECT(migrated.uiLanguageCode() == "en");
+        EXPECT(migrated.englishTitle(400602) == "Frieren: Beyond Journey's End");
+        EXPECT(migrated.startupNotices().empty());
+
+        // A second write to the new profile store must win over the legacy
+        // file. Once profiles.json exists, store.json is never consulted.
+        migrated.saveBangumiAuth("fresh-token-A", "fresh_alice", 12345);
+        EXPECT(writeFile(storePath,
+                         R"json({"bangumiToken":"stale-legacy-token","bangumiUsername":"stale_legacy_user"})json"));
+        kazumi::LocalStore reloaded(storePath.string());
+        EXPECT(reloaded.loadSettings());
+        const auto summaries = reloaded.profileSummaries();
+        EXPECT(summaries.size() == 1 && summaries[0].dataOk && summaries[0].signedIn);
+        EXPECT(summaries[0].bangumiUsername == "fresh_alice");
+        EXPECT(summaries[0].bangumiUserId == 12345);
+        EXPECT(reloaded.loadProfile("default"));
+        EXPECT(reloaded.bangumiAccessToken() == "fresh-token-A");
+        EXPECT(reloaded.bangumiUsername() == "fresh_alice");
+        EXPECT(reloaded.favorites().size() == 2);
+        EXPECT(reloaded.searchHistory().size() == 2);
+    }
+
+    // profiles.json is the commit marker. If a migration is interrupted after
+    // some new files were written, the legacy file remains authoritative and
+    // the split is completed again; partial new files must not hide global
+    // settings or account data from the old store.
+    {
+        const fs::path base = root / "partial_legacy";
+        fs::create_directories(base / "profiles/default");
+        const std::string legacyText = R"json({
+  "bangumiToken": "legacy-authoritative",
+  "bangumiUsername": "legacy_user",
+  "bangumiUserId": 77,
+  "favorites": [{"id": 501, "name": "Partial", "nameCn": "部分迁移", "airDate": "2024-01-01", "rank": 1, "ratingScore": 8.0, "coverUrl": "https://lain.bgm.tv/p.jpg"}],
+  "history": [{"item": {"id": 501, "name": "Partial", "nameCn": "部分迁移", "airDate": "2024-01-01", "rank": 1, "ratingScore": 8.0, "coverUrl": "https://lain.bgm.tv/p.jpg"}, "episode": 3, "episodeTitle": "第03集", "positionSec": 44.0}],
+  "searchHistory": ["legacy-search"],
+  "playerPrefs": {"volume": 70.0, "muted": true, "danmakuSpeed": 1.2},
+  "searchPrefs": {"sort": "heat", "tag": "日常"},
+  "coverCacheMb": 100,
+  "uiLanguage": "en",
+  "englishTitles": {"501": "Partial English"}
+})json";
+        const std::string partialProfile =
+            R"json({"bangumiToken":"uncommitted-new-token","bangumiUsername":"uncommitted","favorites":[],"history":[],"searchHistory":[]})json";
+        const std::string partialSettings =
+            R"json({"playerPrefs":{"volume":10.0},"searchPrefs":{},"coverCacheMb":50,"uiLanguage":"zh-Hans","englishTitles":{}})json";
+        EXPECT(writeFile(base / "store.json", legacyText));
+        EXPECT(writeFile(base / "profiles/default/store.json", partialProfile));
+        EXPECT(writeFile(base / "settings.json", partialSettings));
+        EXPECT(!fs::exists(base / "profiles.json"));
+
+        kazumi::LocalStore completed((base / "store.json").string());
+        EXPECT(completed.loadSettings());
+        EXPECT(fs::exists(base / "profiles.json"));
+        EXPECT(fs::exists(base / "store.json.bak"));
+        EXPECT(readFile(base / "store.json") == legacyText);
+        EXPECT(completed.playerPreferences().volume > 69.9 &&
+               completed.playerPreferences().volume < 70.1);
+        EXPECT(completed.playerPreferences().muted);
+        EXPECT(completed.coverCacheSizeMb() == 100);
+        EXPECT(completed.uiLanguageCode() == "en");
+        EXPECT(completed.englishTitle(501) == "Partial English");
+        EXPECT(completed.startupNotices().empty());
+        EXPECT(completed.loadProfile("default"));
+        EXPECT(completed.bangumiAccessToken() == "legacy-authoritative");
+        EXPECT(completed.bangumiUsername() == "legacy_user");
+        EXPECT(completed.favorites().size() == 1 && completed.favorites()[0].id == 501);
+        EXPECT(completed.history().size() == 1 && completed.history()[0].item.id == 501);
+        EXPECT(completed.searchHistory().size() == 1 &&
+               completed.searchHistory()[0] == "legacy-search");
+    }
+
+    // Profile A and B own separate auth, favorites, history and search data.
+    // Device-wide preferences stay shared in both directions. A logout and a
+    // later re-login touch only A's auth fields.
+    {
+        const fs::path base = root / "isolation";
+        fs::create_directories(base);
+        kazumi::LocalStore store((base / "store.json").string());
+        EXPECT(store.loadSettings());
+        EXPECT(store.profiles().size() == 1);
+        EXPECT(store.lastUsedProfileId() == "default");
+        EXPECT(store.suggestProfileName() == kazumi::uiFormat("档案 {0}", {"2"}));
+        EXPECT(store.loadProfile("default"));
+
+        std::string idB;
+        std::string error;
+        EXPECT(store.createProfile("档案 B", &idB, &error));
+        EXPECT(kazumi::isValidProfileId(idB));
+        EXPECT(store.profiles().size() == 2);
+
+        kazumi::BangumiItem itemA;
+        itemA.id = 101;
+        itemA.nameCn = "A 的番剧";
+        EXPECT(store.toggleFavorite(itemA));
+        EXPECT(store.setFavoriteStatus(101, 3, 1700000201LL));
+        kazumi::BangumiItem removedA;
+        removedA.id = 102;
+        removedA.nameCn = "A 取消的番剧";
+        EXPECT(store.toggleFavorite(removedA));
+        EXPECT(store.removeFavorite(102));
+        const long long tombstoneA = store.favoriteRemovedAt(102);
+        EXPECT(tombstoneA > 0);
+        kazumi::HistoryEntry historyA;
+        historyA.item = itemA;
+        historyA.episode = 4;
+        historyA.episodeTitle = "第04集";
+        historyA.positionSec = 88.25;
+        store.recordHistory(historyA);
+        store.setPreferredRule(101, "ruleA");
+        store.addSearchHistory("alpha");
+        store.saveBangumiAuth("token-a-101", "alice", 1001);
+
+        EXPECT(store.activateProfile(idB));
+        EXPECT(store.currentProfileId() == idB);
+        EXPECT(store.bangumiAccessToken().empty());
+        EXPECT(store.bangumiUsername().empty());
+        EXPECT(store.bangumiUserId() == 0);
+        EXPECT(store.favorites().empty());
+        EXPECT(store.history().empty());
+        EXPECT(store.preferredRule(101).empty());
+        EXPECT(store.searchHistory().empty());
+        EXPECT(store.favoriteRemovedAt(102) == 0);
+
+        kazumi::BangumiItem itemB;
+        itemB.id = 202;
+        itemB.nameCn = "B 的番剧";
+        EXPECT(store.toggleFavorite(itemB));
+        EXPECT(store.setFavoriteStatus(202, 1, 1700000301LL));
+        kazumi::HistoryEntry historyB;
+        historyB.item = itemB;
+        historyB.episode = 2;
+        historyB.positionSec = 12.5;
+        store.recordHistory(historyB);
+        store.setPreferredRule(202, "ruleB");
+        store.addSearchHistory("beta");
+        store.saveBangumiAuth("token-b-202", "bob", 2002);
+
+        const auto twoProfiles = store.profileSummaries();
+        EXPECT(twoProfiles.size() == 2);
+        bool sawProfileA = false;
+        bool sawProfileB = false;
+        for (const auto& summary : twoProfiles) {
+            if (summary.profile.id == "default") {
+                sawProfileA = summary.dataOk && summary.signedIn &&
+                              summary.bangumiUserId == 1001 &&
+                              summary.bangumiUsername == "alice";
+            } else if (summary.profile.id == idB) {
+                sawProfileB = summary.dataOk && summary.signedIn &&
+                              summary.bangumiUserId == 2002 &&
+                              summary.bangumiUsername == "bob";
+            }
+        }
+        EXPECT(sawProfileA && sawProfileB);
+
+        EXPECT(store.activateProfile("default"));
+        EXPECT(store.favorites().size() == 1 && store.favorites()[0].id == 101);
+        EXPECT(store.favoriteStatus(101) == 3);
+        EXPECT(store.favoriteUpdatedAt(101) == 1700000201LL);
+        EXPECT(store.favoriteRemovedAt(102) == tombstoneA);
+        EXPECT(store.history().size() == 1 && store.history()[0].item.id == 101);
+        EXPECT(store.history()[0].positionSec > 88.24 &&
+               store.history()[0].positionSec < 88.26);
+        EXPECT(store.preferredRule(101) == "ruleA");
+        EXPECT(store.searchHistory().size() == 1 && store.searchHistory()[0] == "alpha");
+        EXPECT(store.bangumiAccessToken() == "token-a-101");
+        EXPECT(store.bangumiUsername() == "alice");
+        EXPECT(store.bangumiUserId() == 1001);
+
+        store.clearBangumiAuth();
+        EXPECT(store.bangumiAccessToken().empty());
+        EXPECT(store.bangumiUsername().empty());
+        EXPECT(store.bangumiUserId() == 0);
+        EXPECT(store.favorites().size() == 1);
+        EXPECT(store.history().size() == 1);
+        EXPECT(store.searchHistory().size() == 1);
+        EXPECT(store.activateProfile(idB));
+        EXPECT(store.bangumiAccessToken() == "token-b-202");
+        EXPECT(store.bangumiUsername() == "bob");
+        EXPECT(store.favorites().size() == 1 && store.favorites()[0].id == 202);
+        EXPECT(store.history().size() == 1 && store.history()[0].item.id == 202);
+        EXPECT(store.searchHistory().size() == 1 && store.searchHistory()[0] == "beta");
+        EXPECT(store.activateProfile("default"));
+        store.saveBangumiAuth("token-a-relogin", "alice2", 1002);
+        EXPECT(store.bangumiAccessToken() == "token-a-relogin");
+        EXPECT(store.activateProfile(idB));
+        EXPECT(store.bangumiAccessToken() == "token-b-202");
+        EXPECT(store.bangumiUsername() == "bob");
+        EXPECT(store.searchHistory().size() == 1 && store.searchHistory()[0] == "beta");
+
+        // Shared settings changed in either profile remain visible in the
+        // other and are saved to settings.json, not to a profile file.
+        EXPECT(store.activateProfile("default"));
+        kazumi::PlayerPreferences prefs;
+        prefs.volume = 37.0;
+        prefs.muted = true;
+        prefs.danmakuSpeed = 1.4;
+        prefs.danmakuSourceMode = 2;
+        store.savePlayerPreferences(prefs);
+        kazumi::SearchPreferences searchPrefs;
+        searchPrefs.sort = "rank";
+        searchPrefs.tag = "日常";
+        searchPrefs.tag2 = "原创";
+        searchPrefs.minScore = 7.0;
+        searchPrefs.maxScore = 9.0;
+        searchPrefs.yearFrom = 2020;
+        searchPrefs.yearTo = 2025;
+        searchPrefs.rankMin = 10;
+        searchPrefs.rankMax = 1000;
+        searchPrefs.weekday = 3;
+        searchPrefs.weekday2 = 4;
+        store.saveSearchPreferences(searchPrefs);
+        store.setCoverCacheSizeMb(100);
+        store.setUiLanguageCode("en");
+        store.setEnglishTitle(101, "Shared English Title");
+
+        EXPECT(store.activateProfile(idB));
+        EXPECT(store.playerPreferences().volume > 36.9 &&
+               store.playerPreferences().volume < 37.1);
+        EXPECT(store.playerPreferences().muted);
+        EXPECT(store.playerPreferences().danmakuSpeed > 1.39 &&
+               store.playerPreferences().danmakuSpeed < 1.41);
+        EXPECT(store.playerPreferences().danmakuSourceMode == 2);
+        EXPECT(store.searchPreferences().sort == "rank");
+        EXPECT(store.searchPreferences().tag == "日常");
+        EXPECT(store.searchPreferences().tag2 == "原创");
+        EXPECT(store.searchPreferences().minScore > 6.99 &&
+               store.searchPreferences().minScore < 7.01);
+        EXPECT(store.searchPreferences().maxScore > 8.99 &&
+               store.searchPreferences().maxScore < 9.01);
+        EXPECT(store.searchPreferences().yearFrom == 2020);
+        EXPECT(store.searchPreferences().yearTo == 2025);
+        EXPECT(store.searchPreferences().rankMin == 10);
+        EXPECT(store.searchPreferences().rankMax == 1000);
+        EXPECT(store.searchPreferences().weekday == 3);
+        EXPECT(store.searchPreferences().weekday2 == 4);
+        EXPECT(store.coverCacheSizeMb() == 100);
+        EXPECT(store.uiLanguageCode() == "en");
+        EXPECT(store.englishTitle(101) == "Shared English Title");
+        EXPECT(store.bangumiAccessToken() == "token-b-202");
+
+        prefs.volume = 12.0;
+        prefs.muted = false;
+        store.savePlayerPreferences(prefs);
+        searchPrefs.sort = "score";
+        searchPrefs.tag.clear();
+        store.saveSearchPreferences(searchPrefs);
+        store.setCoverCacheSizeMb(20);
+        store.setUiLanguageCode("zh-Hant");
+        store.setEnglishTitle(101, "Changed in B");
+        EXPECT(store.activateProfile("default"));
+        EXPECT(store.playerPreferences().volume > 11.9 &&
+               store.playerPreferences().volume < 12.1);
+        EXPECT(!store.playerPreferences().muted);
+        EXPECT(store.searchPreferences().sort == "score");
+        EXPECT(store.searchPreferences().tag.empty());
+        EXPECT(store.coverCacheSizeMb() == 20);
+        EXPECT(store.uiLanguageCode() == "zh-Hant");
+        EXPECT(store.englishTitle(101) == "Changed in B");
+        EXPECT(store.bangumiAccessToken() == "token-a-relogin");
+        EXPECT(store.searchHistory().size() == 1 && store.searchHistory()[0] == "alpha");
+
+        const std::string settingsText = readFile(base / "settings.json");
+        EXPECT(settingsText.find("playerPrefs") != std::string::npos);
+        EXPECT(settingsText.find("token-a") == std::string::npos);
+        EXPECT(settingsText.find("token-b") == std::string::npos);
+        EXPECT(settingsText.find("searchHistory") == std::string::npos);
+        for (const auto& entry : store.profiles()) {
+            const std::string text = readFile(base / "profiles" / entry.id / "store.json");
+            EXPECT(text.find("playerPrefs") == std::string::npos);
+            EXPECT(text.find("searchPrefs") == std::string::npos);
+            EXPECT(text.find("englishTitles") == std::string::npos);
+            EXPECT(text.find("\"uiLanguage\"") == std::string::npos);
+        }
+
+        kazumi::LocalStore reloaded((base / "store.json").string());
+        EXPECT(reloaded.loadSettings());
+        EXPECT(reloaded.coverCacheSizeMb() == 20);
+        EXPECT(reloaded.uiLanguageCode() == "zh-Hant");
+        EXPECT(reloaded.searchPreferences().sort == "score");
+        EXPECT(reloaded.englishTitle(101) == "Changed in B");
+        EXPECT(reloaded.loadProfile("default"));
+        EXPECT(reloaded.bangumiAccessToken() == "token-a-relogin");
+        EXPECT(reloaded.favorites().size() == 1 && reloaded.favorites()[0].id == 101);
+        EXPECT(reloaded.favoriteRemovedAt(102) == tombstoneA);
+        EXPECT(reloaded.history().size() == 1 && reloaded.history()[0].item.id == 101);
+        EXPECT(reloaded.searchHistory().size() == 1 && reloaded.searchHistory()[0] == "alpha");
+        EXPECT(reloaded.loadProfile(idB));
+        EXPECT(reloaded.bangumiAccessToken() == "token-b-202");
+        EXPECT(reloaded.bangumiUsername() == "bob");
+        EXPECT(reloaded.favorites().size() == 1 && reloaded.favorites()[0].id == 202);
+        EXPECT(reloaded.history().size() == 1 && reloaded.history()[0].item.id == 202);
+        EXPECT(reloaded.searchHistory().size() == 1 && reloaded.searchHistory()[0] == "beta");
+    }
+
+    // Rename/delete rules, generated ids and the last-profile guard.
+    {
+        const fs::path base = root / "operations";
+        fs::create_directories(base);
+        kazumi::LocalStore store((base / "store.json").string());
+        EXPECT(store.loadSettings());
+        EXPECT(store.loadProfile("default"));
+        store.saveBangumiAuth("token-a-ops", "alice", 1);
+        std::string idB;
+        std::string idC;
+        std::string error;
+        EXPECT(store.createProfile("  第二   档案\t ", &idB, &error));
+        EXPECT(store.createProfile("档案 C", &idC, &error));
+        EXPECT(store.profiles().size() == 3);
+        EXPECT(!idB.empty() && !idC.empty() && idB != idC && idB != "default");
+        EXPECT(fs::exists(base / "profiles" / idB / "store.json"));
+        EXPECT(!store.createProfile("   ", nullptr, &error));
+        EXPECT(!error.empty());
+
+        auto findName = [&store](const std::string& id) {
+            for (const auto& entry : store.profiles()) {
+                if (entry.id == id) return entry.name;
+            }
+            return std::string();
+        };
+        EXPECT(findName(idB) == "第二 档案");
+        EXPECT(store.renameProfile(idB, "新 名字", &error));
+        EXPECT(findName(idB) == "新 名字");
+        EXPECT(!store.renameProfile(idB, "   ", &error));
+        EXPECT(!error.empty());
+        EXPECT(!store.renameProfile("missing-id", "X", &error));
+        EXPECT(store.setLastUsedProfile(idB));
+        EXPECT(store.lastUsedProfileId() == idB);
+        EXPECT(store.canDeleteProfile(idB));
+        EXPECT(store.deleteProfile(idB, &error));
+        EXPECT(store.profiles().size() == 2);
+        EXPECT(findName(idB).empty());
+        EXPECT(!fs::exists(base / "profiles" / idB));
+        EXPECT(store.lastUsedProfileId() == "default");
+
+        EXPECT(store.setLastUsedProfile(idC));
+        EXPECT(store.deleteProfile(idC, &error));
+        EXPECT(store.profiles().size() == 1);
+        EXPECT(store.lastUsedProfileId() == "default");
+        EXPECT(!store.canDeleteProfile("default"));
+        EXPECT(!store.deleteProfile("default", &error));
+        EXPECT(!error.empty());
+        EXPECT(store.profiles().size() == 1);
+        EXPECT(fs::exists(base / "profiles/default/store.json"));
+        EXPECT(!store.deleteProfile("missing-id", &error));
+        EXPECT(!store.canDeleteProfile("missing-id"));
+
+        EXPECT(store.loadProfile("default"));
+        EXPECT(store.bangumiAccessToken() == "token-a-ops");
+        EXPECT(store.favorites().empty());
+    }
+
+    // Corrupt, missing and type-mismatched profile files fall back to an
+    // empty profile without touching the other profiles, and keep a backup.
+    {
+        const fs::path base = root / "corrupt_profile";
+        fs::create_directories(base);
+        kazumi::LocalStore store((base / "store.json").string());
+        EXPECT(store.loadSettings());
+        EXPECT(store.loadProfile("default"));
+        store.saveBangumiAuth("token-a-ok", "alice", 1);
+        kazumi::BangumiItem item;
+        item.id = 303;
+        item.nameCn = "A 保留的收藏";
+        EXPECT(store.toggleFavorite(item));
+        std::string idB;
+        std::string idC;
+        std::string idD;
+        std::string error;
+        EXPECT(store.createProfile("Damaged", &idB, &error));
+        EXPECT(store.createProfile("Missing", &idC, &error));
+        EXPECT(store.createProfile("WrongTypes", &idD, &error));
+        EXPECT(store.activateProfile(idB));
+        store.saveBangumiAuth("token-b-damaged", "bob", 2);
+        store.addSearchHistory("b");
+        EXPECT(store.activateProfile(idC));
+        store.saveBangumiAuth("token-c-missing", "carol", 3);
+        store.addSearchHistory("c");
+
+        const fs::path pathB = base / "profiles" / idB / "store.json";
+        const fs::path pathC = base / "profiles" / idC / "store.json";
+        const fs::path pathD = base / "profiles" / idD / "store.json";
+        const std::string broken = "{ this is not json";
+        const std::string wrongTypes = R"json({"bangumiToken":123,"bangumiUsername":false,"favorites":"not-an-array","history":42,"searchHistory":{},"preferredRules":[]})json";
+        EXPECT(writeFile(pathB, broken));
+        EXPECT(writeFile(pathD, wrongTypes));
+        EXPECT(fs::remove(pathC));
+
+        kazumi::LocalStore boot((base / "store.json").string());
+        EXPECT(boot.loadSettings());
+        auto summaries = boot.profileSummaries();
+        EXPECT(summaries.size() == 4);
+        for (const auto& summary : summaries) {
+            if (summary.profile.id == "default") {
+                EXPECT(summary.dataOk && summary.signedIn);
+                EXPECT(summary.bangumiUsername == "alice");
+                EXPECT(summary.bangumiUserId == 1);
+            } else if (summary.profile.id == idB || summary.profile.id == idC ||
+                       summary.profile.id == idD) {
+                EXPECT(!summary.dataOk);
+                EXPECT(!summary.signedIn);
+            }
+        }
+
+        EXPECT(boot.loadProfile(idB));
+        EXPECT(boot.startupNotices().size() == 1);
+        EXPECT(boot.startupNotices()[0] == "档案数据损坏，已保留备份并使用空档案");
+        EXPECT(boot.bangumiAccessToken().empty());
+        EXPECT(boot.favorites().empty());
+        EXPECT(boot.searchHistory().empty());
+        EXPECT(fs::exists(base / "profiles" / idB / "store.json.bak"));
+        EXPECT(readFile(base / "profiles" / idB / "store.json.bak") == broken);
+
+        boot.clearStartupNotices();
+        EXPECT(boot.loadProfile(idC));
+        EXPECT(boot.startupNotices().size() == 1);
+        EXPECT(boot.startupNotices()[0] == "档案数据缺失，已使用空档案");
+        EXPECT(boot.bangumiAccessToken().empty());
+        EXPECT(boot.searchHistory().empty());
+
+        boot.clearStartupNotices();
+        EXPECT(boot.loadProfile(idD));
+        EXPECT(boot.startupNotices().size() == 1);
+        EXPECT(boot.startupNotices()[0] == "档案数据损坏，已保留备份并使用空档案");
+        EXPECT(boot.bangumiAccessToken().empty());
+        EXPECT(boot.favorites().empty());
+        EXPECT(boot.preferredRule(303).empty());
+        EXPECT(fs::exists(base / "profiles" / idD / "store.json.bak"));
+        EXPECT(readFile(base / "profiles" / idD / "store.json.bak") == wrongTypes);
+
+        EXPECT(boot.loadProfile("default"));
+        EXPECT(boot.bangumiAccessToken() == "token-a-ok");
+        EXPECT(boot.favorites().size() == 1 && boot.favorites()[0].id == 303);
+    }
+
+    // A damaged settings file is backed up separately and only resets global
+    // defaults; account data in the active profile remains intact.
+    {
+        const fs::path base = root / "corrupt_settings";
+        fs::create_directories(base);
+        kazumi::LocalStore store((base / "store.json").string());
+        EXPECT(store.loadSettings());
+        EXPECT(store.loadProfile("default"));
+        store.saveBangumiAuth("token-survives-settings", "alice", 1);
+        store.setCoverCacheSizeMb(100);
+        store.setUiLanguageCode("en");
+        const std::string badSettings =
+            R"json({"playerPrefs":[],"searchPrefs":"bad","coverCacheMb":"lots","uiLanguage":123,"englishTitles":[]})json";
+        EXPECT(writeFile(base / "settings.json", badSettings));
+
+        kazumi::LocalStore boot((base / "store.json").string());
+        EXPECT(boot.loadSettings());
+        EXPECT(boot.startupNotices().size() == 1);
+        EXPECT(boot.startupNotices()[0] == "全局设置损坏，已保留备份并使用默认设置");
+        EXPECT(fs::exists(base / "settings.json.bak"));
+        EXPECT(readFile(base / "settings.json.bak") == badSettings);
+        EXPECT(boot.coverCacheSizeMb() == 50);
+        EXPECT(boot.uiLanguageCode() == "zh-Hans");
+        EXPECT(boot.englishTitle(303).empty());
+        EXPECT(boot.loadProfile("default"));
+        EXPECT(boot.bangumiAccessToken() == "token-survives-settings");
+    }
+
+    // A damaged profiles.json is backed up and the list is rebuilt from the
+    // safe profile directories. The old single-file store stays ignored.
+    {
+        const fs::path base = root / "corrupt_index";
+        fs::create_directories(base);
+        kazumi::LocalStore store((base / "store.json").string());
+        EXPECT(store.loadSettings());
+        EXPECT(store.loadProfile("default"));
+        store.saveBangumiAuth("token-a-index", "alice", 1);
+        store.setUiLanguageCode("zh-Hant");
+        std::string idB;
+        std::string error;
+        EXPECT(store.createProfile("Second", &idB, &error));
+        EXPECT(store.activateProfile(idB));
+        store.saveBangumiAuth("token-b-index", "bob", 2);
+
+        const std::string badIndex = "{ broken index";
+        EXPECT(writeFile(base / "profiles.json", badIndex));
+        kazumi::LocalStore boot((base / "store.json").string());
+        EXPECT(boot.loadSettings());
+        EXPECT(boot.startupNotices().size() == 1);
+        EXPECT(boot.startupNotices()[0] == "档案索引损坏，已保留备份并重建档案列表");
+        EXPECT(fs::exists(base / "profiles.json.bak"));
+        EXPECT(readFile(base / "profiles.json.bak") == badIndex);
+        EXPECT(boot.profiles().size() == 2);
+        EXPECT(!boot.lastUsedProfileId().empty());
+        EXPECT(boot.uiLanguageCode() == "zh-Hant");
+        EXPECT(boot.loadProfile("default"));
+        EXPECT(boot.bangumiAccessToken() == "token-a-index");
+        EXPECT(boot.loadProfile(idB));
+        EXPECT(boot.bangumiAccessToken() == "token-b-index");
+    }
+
+    fs::remove_all(root, ec);
+}
+
+void testSystemAccountProfiles() {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "kazumi_system_profile_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root, ec);
+    const std::string uidA = "nx-0123456789abcdef0123456789abcdef";
+    const std::string uidB = "nx-fedcba9876543210fedcba9876543210";
+
+    {
+        const fs::path base = root / "accounts";
+        fs::create_directories(base, ec);
+        kazumi::LocalStore store((base / "store.json").string());
+        store.loadSettings();
+        EXPECT(store.profiles().size() == 1);
+        EXPECT(store.activateSystemProfile(uidA, "Alice"));
+        EXPECT(store.currentProfileId() == uidA);
+        EXPECT(store.bangumiAccessToken().empty());
+        store.saveBangumiAuth("token-account-a", "Alice", 11);
+        EXPECT(store.activateSystemProfile(uidB, "Bob"));
+        EXPECT(store.currentProfileId() == uidB);
+        EXPECT(store.bangumiAccessToken().empty());
+        store.saveBangumiAuth("token-account-b", "Bob", 22);
+        EXPECT(store.profiles().size() == 3);
+
+        // The system nickname is the display name of that account's profile.
+        EXPECT(store.activateSystemProfile(uidA, "Alice Renamed"));
+        bool nameSynced = false;
+        for (const auto& entry : store.profiles()) {
+            if (entry.id == uidA) nameSynced = entry.name == "Alice Renamed";
+        }
+        EXPECT(nameSynced);
+        EXPECT(store.bangumiAccessToken() == "token-account-a");
+        EXPECT(store.bangumiUsername() == "Alice");
+
+        kazumi::LocalStore reloaded((base / "store.json").string());
+        reloaded.loadSettings();
+        EXPECT(reloaded.lastUsedProfileId() == uidA);
+        EXPECT(reloaded.loadProfile(uidA));
+        EXPECT(reloaded.bangumiAccessToken() == "token-account-a");
+        EXPECT(reloaded.bangumiUserId() == 11);
+        EXPECT(reloaded.loadProfile(uidB));
+        EXPECT(reloaded.bangumiAccessToken() == "token-account-b");
+        EXPECT(reloaded.bangumiUserId() == 22);
+    }
+
+    {
+        // A single pre-Switch-account profile is adopted by the chosen system
+        // account (move, not copy), so its login/favorites are not duplicated
+        // into another account. A second account starts fresh.
+        const fs::path base = root / "legacy-move";
+        fs::create_directories(base, ec);
+        kazumi::LocalStore store((base / "store.json").string());
+        store.loadSettings();
+        EXPECT(store.loadProfile("default"));
+        store.saveBangumiAuth("legacy-token", "Legacy", 33);
+        EXPECT(store.migrateLegacyProfileToSystemAccount(uidA, "Alice"));
+        EXPECT(store.profiles().size() == 1);
+        EXPECT(store.profiles().front().id == uidA);
+        EXPECT(!fs::exists(base / "profiles" / "default"));
+        EXPECT(fs::exists(base / "profiles" / uidA / "store.json"));
+        EXPECT(!store.migrateLegacyProfileToSystemAccount(uidB, "Bob"));
+        EXPECT(store.activateSystemProfile(uidA, "Alice"));
+        EXPECT(store.bangumiAccessToken() == "legacy-token");
+        EXPECT(store.activateSystemProfile(uidB, "Bob"));
+        EXPECT(store.bangumiAccessToken().empty());
+        EXPECT(store.profiles().size() == 2);
+    }
+
+    {
+        // Multiple legacy profiles: only an unambiguous nickname match moves;
+        // old profiles with no matching Switch account are kept untouched.
+        const fs::path base = root / "name-match";
+        fs::create_directories(base, ec);
+        kazumi::LocalStore store((base / "store.json").string());
+        store.loadSettings();
+        store.renameProfile("default", "kanata", nullptr);
+        EXPECT(store.loadProfile("default"));
+        store.saveBangumiAuth("token-kanata", "Kanata", 44);
+        std::string secondId;
+        EXPECT(store.createProfile("档案 2", &secondId, nullptr));
+        const std::vector<kazumi::ProfileEntry> accounts{
+            {uidA, "kanata"}, {uidB, "Another"}};
+        EXPECT(store.migrateLegacyProfilesToSystemAccounts(accounts, uidB) == 1);
+        bool movedToken = false;
+        bool keptSecond = false;
+        for (const auto& entry : store.profiles()) {
+            if (entry.id == uidA) movedToken = true;
+            if (entry.id == secondId) keptSecond = true;
+        }
+        EXPECT(movedToken);
+        EXPECT(keptSecond);
+        EXPECT(store.loadProfile(uidA));
+        EXPECT(store.bangumiAccessToken() == "token-kanata");
+        EXPECT(store.loadProfile(secondId));
+        EXPECT(store.bangumiAccessToken().empty());
+    }
+
+    fs::remove_all(root, ec);
+}
+
 }  // namespace
 
 static void testUiLayout() {
@@ -2218,6 +2954,14 @@ void testUiLanguagesAndPersistence() {
     EXPECT(uiText("分类：{0}").rfind("分類：", 0) == 0);
     EXPECT(uiFormat("分类：{0}", {"在看"}) == "分類：在看");
     EXPECT(uiText("还没有词条的番剧标题") == "還沒有詞條的番劇標題");
+    EXPECT(uiText("选择档案") == "選擇檔案");
+    EXPECT(uiText("谁来游玩") == "誰來遊玩");
+    EXPECT(uiFormat("已登录 Bangumi：{0}", {"A"}) == "已登錄 Bangumi：A");
+    EXPECT(uiText("未登录 Bangumi") == "未登錄 Bangumi");
+    EXPECT(uiText("上次游玩") == "上次遊玩");
+    EXPECT(uiFormat("本地账户 {0}", {"1"}) == "本地賬戶 1");
+    EXPECT(uiText("删除档案") == "刪除檔案");
+    EXPECT(uiFormat("档案 {0}", {"2"}) == "檔案 2");
 
     setUiLanguage(nextUiLanguage(UiLanguage::ZhHant));
     EXPECT(uiLanguage() == UiLanguage::English);
@@ -2228,6 +2972,21 @@ void testUiLanguagesAndPersistence() {
     EXPECT(uiText("回到顶部") == "Back to top");
     EXPECT(uiText("音量 +") == "Volume +");
     EXPECT(uiText("弹幕速度") == "Danmaku speed");
+    EXPECT(uiText("管理档案") == "Manage profiles");
+    EXPECT(uiText("谁来游玩") == "Who's playing?");
+    EXPECT(uiText("未命名档案") == "Unnamed profile");
+    EXPECT(uiText("未登录 Bangumi") == "Not signed in to Bangumi");
+    EXPECT(uiText("已登录 Bangumi") == "Signed in to Bangumi");
+    EXPECT(uiFormat("已登录 Bangumi：{0}", {"A"}) == "Signed in to Bangumi: A");
+    EXPECT(uiText("上次游玩") == "Last played");
+    EXPECT(uiText("首次进入时自动创建本地档案") ==
+           "A local profile is created automatically on first entry");
+    EXPECT(uiText("上次使用") == "Last used");
+    EXPECT(uiText("未登录") == "Not signed in");
+    EXPECT(uiText("确定") == "OK");
+    EXPECT(uiText("档案数据损坏，已保留备份并使用空档案") ==
+           "Profile data was damaged. A backup was kept and an empty profile is being used.");
+    EXPECT(uiFormat("档案 {0}", {"2"}) == "Profile 2");
     EXPECT(uiText("界面语言：{0}") == "Interface language: {0}");
     EXPECT(uiFormat("界面语言：{0}", {"English"}) == "Interface language: English");
     EXPECT(uiFormat("分类：{0}", {"在看"}) == "Collection: 在看");
@@ -2321,6 +3080,8 @@ int main() {
     testEpisodeFallbackPlan();
     testQueryRuleForSubject();
     testLocalStore();
+    testMultiProfileStore();
+    testSystemAccountProfiles();
     testBangumiAuthAndRuleImport();
     testUiLayout();
     testAnikotoEnglishSource();

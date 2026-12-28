@@ -2,12 +2,12 @@
 
 ## 当前版本
 
-- 版本：**0.16.3**
+- 版本：**0.17.0**
 - 作者：**Kazumi contributors / Animeko contributors / PhoenixKawasaki**
 - 标题：**KazumiNX**
-- 定义源：`CMakeLists.txt` 的 `project(KazumiNX VERSION 0.16.3 ...)`
+- 定义源：`CMakeLists.txt` 的 `project(KazumiNX VERSION 0.17.0 ...)`
 - 显示版本：`KAZUMI_DISPLAY_VERSION = ${PROJECT_VERSION}`，不带 alpha/dev 后缀。
-- NACP：`nacptool --create KazumiNX "Kazumi contributors / Animeko contributors / PhoenixKawasaki" 0.16.3`。
+- NACP：`nacptool --create KazumiNX "Kazumi contributors / Animeko contributors / PhoenixKawasaki" 0.17.0`。
 - Sphaira / hbmenu 读取 NRO 资产内嵌 NACP，可看到标题、版本、作者；“关于 KazumiNX”同样使用 `KAZUMI_VERSION`。
 
 ## 0.x.x 规范
@@ -24,6 +24,7 @@
 
 | 版本 | 已完成的主要交付 |
 |---|---|
+| 0.17.0 | MINOR：引入多本地档案与 Switch 系统账户自动映射。每个 Switch 系统账户（最多 8 个）在 KazumiNX 中自动对应唯一 `nx-<UID>` 本地档案，选中系统账户即进入其档案，启动不再显示应用内“谁来游玩”选择页；每个档案独立保存 Bangumi 令牌、收藏、历史、偏好片源与搜索历史，设备级外观/播放器/缓存设置共享。旧版单档案/多档案按昵称唯一匹配自动迁移；修复档案索引与损坏恢复；主机测试覆盖账户自动建档、隔离与迁移。 |
 | 0.16.3 | PATCH：相关条目的关系标签补全语言锚定。新增 `localizeAnimeRelation()`：簡中/繁中按当前中文变体转换，English 使用 Sequel、Prequel、Spin-off、Crossover、Cameo、Main Story、Related 等映射，未知中文关系统一回退 Related，保证英文模式不残留中文关系标签；相关作品标题继续使用 `AnimeTitleLabel` 并随应用语言异步刷新。同版本后续修复：播放与弹幕设置的弹幕透明度改为 10%-100% 每 10% 一档、字号改为 50%-175% 六档、显示区域改为 25%/50%/75%/100% 四档（对齐 wiliwili）；移除弹幕源的“繁转简”说明；彻底移除跳过片头及存储字段，保留跳过片尾；该页移除音量加减、亮度调节以及它们在当前摘要中的显示，播放界面仍保留音量/亮度调节，本页恢复默认时不再重置音量与亮度；加载 OSD 的百分比/网速字号统一对齐快进 OSD 的标题 22/详情 14，并增大 OSD 行间距与行间留白。同版本后续修复：补上 English 模式 AnikotoTV 伪地址的取流分派（修复此前可搜索、选集但无法解析播放地址的问题）；新增 AnikotoTV · English dub 源（dub 线路，同样校验 English 字幕轨），English 模式列出 softsub 与 dub 两个源。 |
 | 0.16.2 | PATCH：封面番剧标题主动取英文别名并按 Bangumi ID 去重、缓存、异步刷新，所有封面/列表/详情复用；详情 Tags 随语言转换，English 常用分类翻译、未知中文专有名词不再显示；相关条目改为与时间表相同的横向封面卡片；侧栏方形区域 56→64px、图标 40→36px、侧栏 80→88px，5 列阈值 1255→1263。 |
 | 0.16.1 | PATCH：按用户澄清改为语言自动锚定。删除番剧标题手动三语切换及持久化字段，番剧标题（详情、卡片、列表）自动跟随应用语言；移除“英文字幕”手动开关，English 模式只显示 AnikotoTV 英文源并自动挂载验证过的 VTT，中简/繁中模式不再列出英文源；弹幕按界面语言处理（English 仅保留英文条目，繁體中文转繁）；侧栏图标 30→40；加载 OSD 百分比字体 26→22、网速字体 12→20，保持百分比比网速大一号。 |

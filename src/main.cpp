@@ -6,15 +6,18 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <exception>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "core/bangumi.hpp"
 #include "core/danmaku_text.hpp"
 #include "core/image_accel.hpp"
 #include "core/i18n.hpp"
 #include "core/store.hpp"
+#include "core/switch_accounts.hpp"
 #include "core/worker.hpp"
 #include "pages/detail_activity.hpp"
 #include "pages/emoji_preview_activity.hpp"
@@ -23,6 +26,7 @@
 #include "view/color_emoji_atlas.hpp"
 #include "view/image_loader.hpp"
 #include "view/mpv_core.hpp"
+#include "view/startup_notices.hpp"
 #include "view/theme.hpp"
 
 #ifdef KAZUMINX_UI_TEST
@@ -67,7 +71,10 @@ int main(int /*argc*/, char* /*argv*/[]) {
     brls::Logger::info("[KazumiNX] start");
 
     curl_global_init(CURL_GLOBAL_DEFAULT);
-    kazumi::LocalStore::instance().load();
+    // Device-wide settings and the profile index are safe to load before the
+    // window exists. Account/profile data is loaded automatically for the
+    // Switch account selected at launch (or the fallback/default profile).
+    kazumi::LocalStore::instance().loadSettings();
     kazumi::setUiLanguage(
         kazumi::uiLanguageFromCode(kazumi::LocalStore::instance().uiLanguageCode()));
     kazumi::ImageLoader::instance().setCacheCapacityMb(
@@ -131,8 +138,53 @@ int main(int /*argc*/, char* /*argv*/[]) {
     kazumi::loadImageAccelerationPreference();
     brls::Logger::info("[KazumiNX] image acceleration: {}", kazumi::imageAccelerationName());
 
-    brls::Application::pushActivity(new kazumi::MainActivity());
-    brls::Logger::info("[KazumiNX] MainActivity pushed");
+    // Resolve the Switch account before MainActivity: MainActivity snapshots
+    // the active account into its sync worker and must never see a profile
+    // change during its lifetime. There is no in-app account/profile picker:
+    // the account selected by the Switch system at launch (falling back to the
+    // most recently opened system user) decides the profile automatically.
+    // Read the launch-preselected account before any other account-service
+    // initialization; some systems only expose it during the first init.
+    const std::string preferredAccount = kazumi::preferredSwitchAccountId();
+    const auto switchAccounts = kazumi::listSwitchAccounts();
+    if (!switchAccounts.empty()) {
+        const std::string& preferred = preferredAccount;
+        std::vector<kazumi::ProfileEntry> bindings;
+        bindings.reserve(switchAccounts.size());
+        for (const auto& account : switchAccounts) {
+            bindings.push_back(kazumi::ProfileEntry{account.id, account.nickname});
+        }
+        kazumi::LocalStore::instance().migrateLegacyProfilesToSystemAccounts(bindings, preferred);
+        const kazumi::SwitchLocalAccount* chosen = nullptr;
+        for (const auto& account : switchAccounts) {
+            if (account.id == preferred) {
+                chosen = &account;
+                break;
+            }
+        }
+        if (!chosen) chosen = &switchAccounts.front();
+        kazumi::LocalStore::instance().activateSystemProfile(chosen->id, chosen->nickname);
+        brls::Application::pushActivity(new kazumi::MainActivity());
+        brls::Logger::info("[KazumiNX] MainActivity pushed for Switch account profile={} selectedBySystem={}",
+                           chosen->id, preferred == chosen->id ? 1 : 0);
+    } else {
+        const std::string lastUsed = kazumi::LocalStore::instance().lastUsedProfileId();
+        std::string selected = "default";
+        const auto entries = kazumi::LocalStore::instance().profiles();
+        if (std::any_of(entries.begin(), entries.end(),
+                        [&lastUsed](const kazumi::ProfileEntry& entry) {
+                            return entry.id == lastUsed;
+                        })) {
+            selected = lastUsed;
+        } else if (!entries.empty()) {
+            selected = entries.front().id;
+        }
+        kazumi::LocalStore::instance().activateSystemProfile(selected, "");
+        brls::Application::pushActivity(new kazumi::MainActivity());
+        brls::Logger::info("[KazumiNX] MainActivity pushed without Switch account services profile={}",
+                           selected);
+    }
+    kazumi::showStartupNotices();
 
 #if defined(KAZUMINX_UI_TEST) && defined(KAZUMINX_FIXTURES)
     bool emojiLabMode = false;

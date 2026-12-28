@@ -51,6 +51,21 @@ std::string ratingLabel(double score) {
     return uiFormat("评分 {0}", {buf});
 }
 
+std::string currentLocalProfileName() {
+    const std::string current = LocalStore::instance().currentProfileId();
+    for (const auto& entry : LocalStore::instance().profiles()) {
+        if (entry.id == current) return entry.name;
+    }
+    return current;
+}
+
+void showMainExitConfirmation() {
+    auto* dialog = new brls::Dialog(brls::getStr("hints/exit_hint"));
+    dialog->addButton(brls::getStr("hints/cancel"), []() {});
+    dialog->addButton(brls::getStr("hints/ok"), []() { brls::Application::quit(); });
+    dialog->open();
+}
+
 void addPageHeading(brls::Box* root, const std::string& title, const std::string& eyebrow = {}) {
     if (!eyebrow.empty()) {
         auto* small = new LocalizedLabel();
@@ -385,6 +400,10 @@ brls::View* MainActivity::createContentView() {
                        posterGridColumns(gridWidth));
     brls::Logger::info(
         "Metro tile layout: sharp corners=0 spacing=4/8/12/16/24/32; colors=Switch default light/dark");
+    brls::Logger::info("[KazumiNX] active profile id={} name={} signedIn={}",
+                       LocalStore::instance().currentProfileId(),
+                       currentLocalProfileName(),
+                       LocalStore::instance().bangumiAccessToken().empty() ? 0 : 1);
     auto* tabs = new brls::TabFrame();
     tabs->setWidthPercentage(100);
     tabs->setHeightPercentage(100);
@@ -460,8 +479,26 @@ brls::View* MainActivity::createContentView() {
     }
     for (int i = 0; i < tabCount; ++i) {
         sidebar->getItem(i)->setId("tab-" + std::to_string(i));
-        sidebar->getItem(i)->getActiveEvent()->subscribe([this, i](brls::View*) {
+        sidebar->getItem(i)->getActiveEvent()->subscribe([this, i, tabs, sidebar](brls::View*) {
             activeTab_ = i;
+            // TabFrame::addTab registered its own B action on the new content
+            // root. In touch input it calls dismiss(), which would pop a
+            // MainActivity stacked over the startup profile picker. Replace
+            // that root action so touch+B also opens the exit confirmation;
+            // controller B keeps the normal "focus sidebar" behavior.
+            auto& children = tabs->getChildren();
+            if (children.size() <= 1) return;
+            children.back()->registerAction(
+                brls::getStr("hints/back"), brls::BUTTON_B,
+                [sidebar](brls::View*) {
+                    if (brls::Application::getInputType() == brls::InputType::TOUCH) {
+                        showMainExitConfirmation();
+                    } else {
+                        brls::Application::giveFocus(sidebar);
+                    }
+                    return true;
+                },
+                false, false, brls::SOUND_BACK);
         });
     }
     tabs->registerAction(uiText("上一栏"), brls::BUTTON_LB, [this, tabs](brls::View*) {
@@ -484,6 +521,17 @@ brls::View* MainActivity::createContentView() {
     // wiliwili-style full-bleed content: no dock/top title bar.
     frame->setHeaderVisibility(brls::Visibility::GONE);
     frame->setFooterVisibility(brls::Visibility::VISIBLE);
+    // MainActivity may sit above the startup profile picker. AppletFrame's
+    // default B action would pop this Activity back to that picker, which
+    // must never happen once a profile is active. Replace the frame's B
+    // action with the same exit confirmation used by a root MainActivity.
+    // B inside tab content still returns focus to the rail first.
+    frame->registerAction(brls::getStr("hints/back"), brls::BUTTON_B,
+                          [](brls::View*) {
+                              showMainExitConfirmation();
+                              return true;
+                          },
+                          false, false, brls::SOUND_BACK);
     if (!LocalStore::instance().bangumiAccessToken().empty() && !bangumiSyncAttempted_) {
         brls::sync([this]() { syncBangumiFavoritesNow(); });
     }
@@ -1419,39 +1467,76 @@ brls::View* MainActivity::buildProfileTab() {
     root->addView(makeSectionHeading("Bangumi 账号"));
     const std::string bangumiName = LocalStore::instance().bangumiUsername();
     const bool bangumiSignedIn = !LocalStore::instance().bangumiAccessToken().empty();
+    const std::string currentAuthTitle =
+        bangumiSignedIn ? uiText("Bangumi 账号：") + bangumiName
+                        : uiText("Bangumi 账号：未授权");
     auto authTitleSlot = std::make_shared<brls::Label*>(nullptr);
     brls::Label* authTitle = nullptr;
     auto* bangumiAuth = makeRowButton(
-        bangumiSignedIn ? uiText("Bangumi 账号：") + bangumiName
-                        : uiText("Bangumi 账号：未授权"),
+        currentAuthTitle,
         bangumiSignedIn
             ? uiFormat("已授权 · UID {0} · 按 A 重新输入个人令牌{1}",
                        {std::to_string(LocalStore::instance().bangumiUserId()),
                         bangumiSyncSummary_.empty() ? std::string{}
                                                     : " · " + bangumiSyncSummary_})
             : uiText("按 A 输入个人访问令牌（Access Token）进行账号授权"),
-        [this, authTitleSlot]() {
+        [this, authTitleSlot, currentAuthTitle]() {
             brls::Application::getImeManager()->openForText(
-                [this, authTitleSlot](std::string token) {
+                [this, authTitleSlot, currentAuthTitle](std::string token) {
                     while (!token.empty() && std::isspace(static_cast<unsigned char>(token.front())))
                         token.erase(token.begin());
                     while (!token.empty() && std::isspace(static_cast<unsigned char>(token.back())))
                         token.pop_back();
                     if (token.empty()) return;
                     if (*authTitleSlot) (*authTitleSlot)->setText("Bangumi 账号：正在验证令牌...");
-                    TaskWorker::instance().post([this, authTitleSlot, token]() {
+                    TaskWorker::instance().post(
+                        [this, authTitleSlot, token, currentAuthTitle]() {
                         EchHttpClient http;
                         BangumiApi api(http);
                         auto me = api.fetchMe(token);
-                        brls::sync([this, authTitleSlot, token, me = std::move(me)]() {
+                        brls::sync([this, authTitleSlot, token, currentAuthTitle,
+                                    me = std::move(me)]() {
                             if (me.ok()) {
-                                LocalStore::instance().saveBangumiAuth(token, me.user.username,
-                                                                       me.user.id);
-                                brls::Logger::info("Bangumi authorization ok uid={} username={}",
-                                                   me.user.id, me.user.username);
-                                bangumiSyncAttempted_ = false;
-                                syncBangumiFavoritesNow();
-                                rebuildForTheme("bangumi-auth");
+                                const BangumiUser user = me.user;
+                                if (*authTitleSlot) (*authTitleSlot)->setText(currentAuthTitle);
+                                auto saveAuth = [this, token, user]() {
+                                    LocalStore::instance().saveBangumiAuth(
+                                        token, user.username, user.id);
+                                    brls::Logger::info(
+                                        "Bangumi authorization ok uid={} username={} profile={}",
+                                        user.id, user.username,
+                                        LocalStore::instance().currentProfileId());
+                                    bangumiSyncAttempted_ = false;
+                                    syncBangumiFavoritesNow();
+                                    rebuildForTheme("bangumi-auth");
+                                };
+                                const std::string activeProfileId =
+                                    LocalStore::instance().currentProfileId();
+                                std::string duplicateProfile;
+                                if (user.id > 0) {
+                                    for (const auto& summary :
+                                         LocalStore::instance().profileSummaries()) {
+                                        if (summary.profile.id != activeProfileId &&
+                                            summary.signedIn &&
+                                            summary.bangumiUserId == user.id) {
+                                            duplicateProfile = summary.profile.name.empty()
+                                                                   ? summary.profile.id
+                                                                   : summary.profile.name;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (!duplicateProfile.empty()) {
+                                    auto* dialog = new brls::Dialog(uiFormat(
+                                        "该 Bangumi 账号已绑定到本地档案「{0}」。继续会把同一账号保存到当前档案。",
+                                        {duplicateProfile}));
+                                    dialog->addButton(uiText("取消"), []() {});
+                                    dialog->addButton(uiText("仍然绑定"),
+                                                      [saveAuth]() { saveAuth(); });
+                                    dialog->open();
+                                    return;
+                                }
+                                saveAuth();
                             } else {
                                 if (*authTitleSlot) (*authTitleSlot)->setText("Bangumi 账号：授权失败");
                                 auto* dialog = new brls::Dialog(
@@ -1487,7 +1572,6 @@ brls::View* MainActivity::buildProfileTab() {
         nullptr, true);
     ruleManagerButton->setId("rule-manager");
     root->addView(ruleManagerButton);
-
 
     root->addView(makeRowButton(
         "退出 KazumiNX",

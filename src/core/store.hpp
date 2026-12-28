@@ -16,6 +16,26 @@ struct HistoryEntry {
     double positionSec = 0.0;
 };
 
+struct ProfileEntry {
+    std::string id;
+    std::string name;
+};
+
+struct ProfileSummary {
+    ProfileEntry profile;
+    std::string bangumiUsername;
+    int bangumiUserId = 0;
+    bool signedIn = false;
+    bool dataOk = true;
+    bool lastUsed = false;
+};
+
+// Profile ids are directory names, so accept only the safe ASCII subset used
+// by generated ids. Display names are sanitized separately and may contain
+// arbitrary printable Unicode text.
+bool isValidProfileId(const std::string& id);
+std::string sanitizeProfileName(const std::string& name);
+
 struct PlayerPreferences {
     double volume = 100.0;
     bool muted = false;
@@ -54,7 +74,45 @@ public:
     explicit LocalStore(std::string filePath = "sdmc:/switch/KazumiNX/store.json");
 
     void load();
+    // Startup split: load device-wide settings and the profile index/migration
+    // without reading any account's profile data.
+    bool loadSettings();
+    // Called once after the startup profile has been selected. Loading a
+    // profile never changes device-wide settings.
+    bool loadProfile(const std::string& profileId);
+    // loadProfile + persist lastUsed. No runtime profile switching is exposed
+    // through the UI; this is called by the startup/profile picker only.
+    bool activateProfile(const std::string& profileId);
+    // Switch system-account entry point: creates the account's own profile on
+    // first use, syncs its display name with the system nickname, loads it and
+    // records it as last used.
+    bool activateSystemProfile(const std::string& profileId, const std::string& displayName);
+    // One-time migration for an installation created before Switch accounts
+    // were the profile identity. Only a lone legacy profile is adopted.
+    bool migrateLegacyProfileToSystemAccount(const std::string& profileId,
+                                             const std::string& displayName);
+    // Automatic one-time migration of old app-local profiles to matching
+    // Switch system accounts (nickname match, or the lone legacy profile to
+    // the preferred/only account). Returns the number of profiles moved.
+    size_t migrateLegacyProfilesToSystemAccounts(const std::vector<ProfileEntry>& accounts,
+                                                 const std::string& preferredAccountId);
     bool save() const;
+
+    [[nodiscard]] std::vector<ProfileEntry> profiles() const;
+    [[nodiscard]] std::vector<ProfileSummary> profileSummaries() const;
+    // Next localized default name that is not already used by a profile.
+    [[nodiscard]] std::string suggestProfileName() const;
+    [[nodiscard]] std::string lastUsedProfileId() const;
+    [[nodiscard]] std::string currentProfileId() const;
+    bool createProfile(const std::string& displayName, std::string* createdId = nullptr,
+                       std::string* error = nullptr);
+    bool renameProfile(const std::string& profileId, const std::string& displayName,
+                       std::string* error = nullptr);
+    bool deleteProfile(const std::string& profileId, std::string* error = nullptr);
+    [[nodiscard]] bool canDeleteProfile(const std::string& profileId) const;
+    bool setLastUsedProfile(const std::string& profileId);
+    [[nodiscard]] std::vector<std::string> startupNotices() const;
+    void clearStartupNotices();
 
     [[nodiscard]] bool isFavorite(int bgmId) const;
     bool toggleFavorite(const BangumiItem& item);
@@ -107,8 +165,31 @@ public:
     // Pure serialization helpers (host-testable)
     [[nodiscard]] std::string toJsonString() const;
     bool loadFromJsonString(const std::string& text);
+    // Split serializers. The profile serializer contains only the active
+    // profile's account/user data; the settings serializer contains only
+    // device-wide settings.
+    [[nodiscard]] std::string settingsJsonString() const;
+    [[nodiscard]] std::string profileJsonString() const;
 
 private:
+    void resetSettingsLocked();
+    void resetProfileLocked();
+    bool applySettingsJsonLocked(const std::string& text);
+    bool applyProfileJsonLocked(const std::string& text);
+    [[nodiscard]] std::string settingsJsonStringLocked() const;
+    [[nodiscard]] std::string profileJsonStringLocked() const;
+    bool saveLocked() const;
+    bool saveProfilesIndexLocked();
+    bool loadProfilesIndexLocked();
+    bool writeProfileFileLocked(const std::string& profileId, const std::string& text,
+                                std::string* error = nullptr) const;
+    bool ensureStorageLayoutLocked();
+    bool createFreshLayoutLocked();
+    bool migrateLegacyLocked();
+    bool recoverProfilesIndexLocked(bool indexWasCorrupt);
+    std::string generateProfileIdLocked() const;
+    void addNoticeLocked(const std::string& notice);
+
     std::string filePath_;
     mutable std::mutex mu_;
     std::vector<BangumiItem> favorites_;
@@ -127,6 +208,11 @@ private:
     std::string bangumiUsername_;
     int bangumiUserId_ = 0;
     bool loaded_ = false;
+    std::vector<ProfileEntry> profiles_;
+    std::string lastUsedProfileId_;
+    std::string currentProfileId_;
+    bool profileLoaded_ = false;
+    std::vector<std::string> startupNotices_;
 };
 
 }  // namespace kazumi

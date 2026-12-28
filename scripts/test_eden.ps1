@@ -23,6 +23,9 @@ foreach ($run in 1..$Runs) {
     $started = [DateTime]::UtcNow
     $startSearch = Join-Path $env:APPDATA 'eden/sdmc/switch/KazumiNX/start_search.txt'
     $storePath = Join-Path $env:APPDATA 'eden/sdmc/switch/KazumiNX/store.json'
+    $settingsPath = Join-Path $env:APPDATA 'eden/sdmc/switch/KazumiNX/settings.json'
+    $profilesIndexPath = Join-Path $env:APPDATA 'eden/sdmc/switch/KazumiNX/profiles.json'
+    $profilesDir = Join-Path $env:APPDATA 'eden/sdmc/switch/KazumiNX/profiles'
     $oledPath = Join-Path $env:APPDATA 'eden/sdmc/switch/KazumiNX/oled.txt'
     $accentPath = Join-Path $env:APPDATA 'eden/sdmc/switch/KazumiNX/accent.txt'
     $themePath = Join-Path $env:APPDATA 'eden/sdmc/switch/KazumiNX/theme.txt'
@@ -32,6 +35,9 @@ foreach ($run in 1..$Runs) {
         # Deterministic player prefs for the fixture replay (it leaves speed=1.3
         # at the end to verify persistence).
         if (Test-Path $storePath) { Remove-Item -LiteralPath $storePath -Force }
+        if (Test-Path $settingsPath) { Remove-Item -LiteralPath $settingsPath -Force }
+        if (Test-Path $profilesIndexPath) { Remove-Item -LiteralPath $profilesIndexPath -Force }
+        if (Test-Path $profilesDir) { Remove-Item -LiteralPath $profilesDir -Recurse -Force }
         if (Test-Path $oledPath) { Remove-Item -LiteralPath $oledPath -Force }
         if (Test-Path $accentPath) { Remove-Item -LiteralPath $accentPath -Force }
         # Start every replay from the default adaptive theme so the first A
@@ -356,22 +362,24 @@ foreach ($run in 1..$Runs) {
         throw "Retired accent override file should not be recreated, see $accentPath"
     }
     if ($Package -like '*-fixtures.nro') {
-        if (!(Test-Path $storePath)) { throw "store.json missing after fixture run" }
-        $storeObj = Get-Content $storePath -Raw | ConvertFrom-Json
-        $prefs = $storeObj.playerPrefs
+        if (!(Test-Path $settingsPath)) { throw "settings.json missing after fixture run" }
+        if (!(Test-Path $profilesIndexPath)) { throw "profiles.json missing after fixture run" }
+        if (!(Test-Path $profilesDir)) { throw "profiles directory missing after fixture run" }
+        $settingsObj = Get-Content $settingsPath -Raw | ConvertFrom-Json
+        $prefs = $settingsObj.playerPrefs
         if ($null -eq $prefs -or [math]::Abs([double]$prefs.danmakuSpeed - 1.0) -gt 0.001) {
-            throw "Player preference reset defaults failed (danmakuSpeed), see $storePath"
+            throw "Player preference reset defaults failed (danmakuSpeed), see $settingsPath"
         }
         if ([math]::Abs([double]$prefs.danmakuArea - 0.75) -gt 0.001) {
-            throw "Player preference persistence failed (danmakuArea), see $storePath"
+            throw "Player preference persistence failed (danmakuArea), see $settingsPath"
         }
         if ([math]::Abs([double]$prefs.brightness - 1.0) -gt 0.001) {
-            throw "Player preference persistence failed (brightness), see $storePath"
+            throw "Player preference persistence failed (brightness), see $settingsPath"
         }
         if ([math]::Abs([double]$prefs.volume - 100.0) -gt 0.001) {
-            throw "Player preference persistence failed (volume), see $storePath"
+            throw "Player preference persistence failed (volume), see $settingsPath"
         }
-        $sp = $storeObj.searchPrefs
+        $sp = $settingsObj.searchPrefs
         if ($null -eq $sp -or $sp.sort -ne 'match' -or
             -not [string]::IsNullOrEmpty($sp.tag) -or
             -not [string]::IsNullOrEmpty($sp.tag2) -or
@@ -379,10 +387,28 @@ foreach ($run in 1..$Runs) {
             [int]$sp.year -ne 0 -or [int]$sp.rankMax -ne 0 -or
             [int]$sp.rankMin -ne 0 -or
             [int]$sp.weekday -ne 0 -or [int]$sp.weekday2 -ne 0) {
-            throw "Search preference reset defaults failed, see $storePath"
+            throw "Search preference reset defaults failed, see $settingsPath"
         }
-        if (@($storeObj.searchHistory).Count -ne 0) {
-            throw "Search history was not cleared in store.json, see $storePath"
+        $indexObj = Get-Content $profilesIndexPath -Raw | ConvertFrom-Json
+        $profileIds = @($indexObj.profiles | ForEach-Object { [string]$_.id })
+        $profileId = [string]$indexObj.lastUsed
+        if ([string]::IsNullOrWhiteSpace($profileId)) {
+            $profileId = if ($profileIds.Count -eq 1) { $profileIds[0] } else { 'default' }
+        }
+        if ($profileIds -notcontains $profileId) {
+            throw "profiles.json does not contain the active profile '$profileId', see $profilesIndexPath"
+        }
+        $profileStores = @(Get-ChildItem -LiteralPath $profilesDir -Recurse -Filter 'store.json' -File -ErrorAction SilentlyContinue)
+        if ($profileStores.Count -lt 1) {
+            throw "No profiles/<id>/store.json found after fixture run, see $profilesDir"
+        }
+        $profileStorePath = Join-Path (Join-Path $profilesDir $profileId) 'store.json'
+        if (!(Test-Path $profileStorePath)) {
+            throw "Active profile store missing after fixture run, see $profileStorePath"
+        }
+        $profileObj = Get-Content $profileStorePath -Raw | ConvertFrom-Json
+        if (@($profileObj.searchHistory).Count -ne 0) {
+            throw "Search history was not cleared in the active profile store, see $profileStorePath"
         }
     }
     $errors = [regex]::Matches($log, 'Cannot set texture: 0').Count

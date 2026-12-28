@@ -50,6 +50,9 @@ void replayFrame() {
     auto* view = App::getCurrentFocus();
     const auto focus = view ? view->describe() : std::string("none");
     brls::Logger::info("[Replay] step={} focus={}", step, focus);
+    auto press = [](brls::ControllerButton button) {
+        App::onControllerButtonPressed(button, false);
+    };
 #ifdef KAZUMINX_FIXTURES
     // Some Eden CLI builds do not see the host-mapped start_search file.
     // Seed the deterministic history once so history-edit regressions remain
@@ -65,9 +68,6 @@ void replayFrame() {
     std::fprintf(stderr, "TRACE step=%u focus=%s\n", step, focus.c_str());
     std::fflush(stderr);
 #endif
-    auto press = [](brls::ControllerButton button) {
-        App::onControllerButtonPressed(button, false);
-    };
     auto fail = [&]() {
         brls::Logger::error("[Replay] FAIL step={} focus={}", step, focus);
         std::fprintf(stderr, "[Replay] FAIL step=%u focus=%s\n", step, focus.c_str());
@@ -1414,7 +1414,9 @@ void replayFrame() {
                 brls::View* root = brls::Application::getCurrentFocus();
                 while (root && root->hasParent()) root = root->getParent();
                 if (!root || !root->getView("about-info") || !root->getView("bangumi-auth") ||
-                    !root->getView("rule-manager")) {
+                    !root->getView("rule-manager") ||
+                    root->getView("local-profile-current") ||
+                    root->getView("local-profile-new")) {
                     return fail();
                 }
                 brls::Logger::info("[Replay] PASS profile has Bangumi auth, source manager and About entries");

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(KazumiNX VERSION 0.16.3 LANGUAGES C CXX)
+project(KazumiNX VERSION 0.17.0 LANGUAGES C CXX)
 # Public 0.x.x version: no developer/alpha suffix. Bumped per completed
 # improvement wave (0.4 baseline + five shipped waves: compact/search,
 # player OSD, Metro tiles, cross-links/timeline, feedback/control remap).
@@ -46,6 +46,7 @@ set(KAZUMI_CORE_SOURCES
     src/core/rule_update.cpp
     src/core/source_selector.cpp
     src/core/store.cpp
+    src/core/switch_accounts.cpp
 )
 
 if(KAZUMINX_FIXTURES)

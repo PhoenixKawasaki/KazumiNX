@@ -8,6 +8,7 @@ KazumiNX is a Nintendo Switch homebrew anime browser and video player inspired b
 - Five follow categories: Wish, Watching, Completed, On Hold and Dropped, plus a dedicated History view.
 - Change a title's category from its detail page and sync the result with your Bangumi account.
 - Bangumi personal access token authorization; account data stays on your console.
+- Switch accounts: the software uses the Switch system account selected at launch (or the most recently opened system account) and automatically maps it to one local profile in KazumiNX, using the same account key as wiliwili. There is no in-app account or profile picker. Each profile keeps its own Bangumi sign-in, favorites, history, preferred sources and search history, while appearance, player preferences and caches stay device-wide.
 - Touch-friendly player controls: brightness and volume edge swipes, scrub preview, long-press 2x playback and touch exit. The loading OSD is a compact 134px square (60% of the previous size) with only percentage and speed. Its title and detail text use the same font sizes as the seek OSD popup, with more comfortable line spacing. Other transient OSD notices are scaled to 80%. Backward seeks show a left-pointing arrow.
 - XVideos-style square buffering OSD: the whole neutral translucent square fills from the bottom with the cache-buffering percentage; the completed part is denser, and the box shows only the percentage and live transfer rate.
 - Built-in interface languages: Simplified Chinese, Traditional Chinese and English, selectable in **My > Appearance** and saved on the console. Top navigation tabs, footer button hints, dialogs, keyboard prompts and player status follow the selected language immediately, independently of the console's system language.
@@ -27,7 +28,7 @@ Download the latest NRO and the corresponding complete source archive from [GitH
 
 1. Copy `KazumiNX.nro` to the `switch` directory on your Switch SD card.
 2. Launch it from hbmenu or Sphaira.
-3. Optional: open the **My** tab and authorize a Bangumi account with a personal access token from <https://next.bgm.tv/demo/access-token>. The token is stored locally on the console.
+3. Launch with the desired Switch system account selected (the software uses the launch-selected or last-opened account automatically; there is no in-app chooser). The first entry for an account automatically creates its local profile; optionally authorize that profile's Bangumi account in **My** with a personal access token from <https://next.bgm.tv/demo/access-token>. The token is stored locally in that profile on the console.
 4. Optional: manage video-source rules from **My > Video Rule Management**.
 5. Optional: change the interface language from **My > Appearance > Interface language**. In English mode the native AnikotoTV English-softsub and English-dub sources are listed, keeping the source list consistent with the selected language.
 6. There is no separate anime-title language switch: titles follow the same interface language as the rest of the application.
@@ -54,7 +55,7 @@ The release NRO is written to `build-switch/KazumiNX.nro`.
 With GitHub credentials available to Git Credential Manager:
 
 ```powershell
-pwsh scripts/publish_github_release.ps1 -Version 0.16.3
+pwsh scripts/publish_github_release.ps1 -Version 0.17.0
 ```
 
 The script uploads or replaces only **KazumiNX.nro** (no version number in the asset filename) on the release. It does not submit source files or upload a locally built source archive. GitHub automatically generates the **Source code (zip)** and **Source code (tar.gz)** archives from the release tag. Keep the tagged commit in sync with the source you want GitHub to archive. The repository README is maintained in English.
