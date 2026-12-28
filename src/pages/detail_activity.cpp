@@ -436,9 +436,10 @@ void DetailActivity::onContentAvailable() {
     // rule order/automatic tie-breaking remains unchanged.
     if (englishUi) {
         // Language is the source selector: English mode exposes only the
-        // verified English-softsub source and never mixes Chinese sites in.
+        // verified native English sources and never mixes Chinese sites in.
         rules_.clear();
         rules_.push_back(makeAnikotoEnglishRule());
+        rules_.push_back(makeAnikotoEnglishDubRule());
     } else {
         for (const auto& source : defaultAnimekoPlaySources()) {
             rules_.push_back(makeAnimekoKazumiRule(source));
@@ -708,7 +709,8 @@ void DetailActivity::startAutoSearch() {
                     if (const AnimekoPlaySource* animeko = findAnimekoSource(ctx->rules[idx])) {
                         result = queryAnimekoForSubject(http, *animeko, idx, ctx->item);
                     } else if (isAnikotoEnglishRule(ctx->rules[idx])) {
-                        result = queryAnikotoEnglishForSubject(http, idx, ctx->item);
+                        result = queryAnikotoEnglishForSubject(
+                            http, idx, ctx->item, isAnikotoEnglishDubRule(ctx->rules[idx]));
                     } else {
                         result = queryRuleForSubject(engine, ctx->rules[idx], idx, ctx->item);
                     }
@@ -837,6 +839,16 @@ bool DetailActivity::tryEarlyAutoPick() {
     const size_t chosen = chooseAutoSource(results, preferred);
     if (chosen >= rules_.size() || slots_[chosen].state != RuleSlotState::Ready) return false;
     const bool isPreferred = !preferred.empty() && rules_[chosen].name == preferred;
+    // Keep the English softsub rule as the default when both native variants
+    // finish searching; a user-remembered dub preference still wins above.
+    if (isAnikotoEnglishDubRule(rules_[chosen]) && !isPreferred) {
+        for (size_t i = 0; i < rules_.size(); ++i) {
+            if (isAnikotoEnglishRule(rules_[i]) && !isAnikotoEnglishDubRule(rules_[i]) &&
+                slots_[i].state == RuleSlotState::Searching) {
+                return false;
+            }
+        }
+    }
     // Quick-select only exact titles (or the remembered source), like Animeko's
     // tier-0 instant phase; fuzzy candidates wait for every source to finish.
     if (slots_[chosen].result.match.kind != TitleMatchKind::Exact && !isPreferred) return false;
@@ -896,7 +908,8 @@ void DetailActivity::startSingleRuleQuery(size_t ruleIndex) {
         if (const AnimekoPlaySource* animeko = findAnimekoSource(rule)) {
             result = queryAnimekoForSubject(http, *animeko, ruleIndex, item);
         } else if (isAnikotoEnglishRule(rule)) {
-            result = queryAnikotoEnglishForSubject(http, ruleIndex, item);
+            result = queryAnikotoEnglishForSubject(
+                http, ruleIndex, item, isAnikotoEnglishDubRule(rule));
         } else {
             result = queryRuleForSubject(engine, rule, ruleIndex, item);
         }
@@ -1100,6 +1113,8 @@ void DetailActivity::resolvePlaybackCandidates(
             ResolvedStream stream;
             if (candidate.playUrl.rfind("animeko://", 0) == 0) {
                 stream = resolveAnimekoEpisodeUrl(http, candidate.playUrl);
+            } else if (candidate.playUrl.rfind("en-anikoto://", 0) == 0) {
+                stream = resolveAnikotoEnglishEpisode(http, candidate.playUrl);
             } else {
                 stream = resolver.resolve(candidate.playUrl, candidate.baseUrl);
             }

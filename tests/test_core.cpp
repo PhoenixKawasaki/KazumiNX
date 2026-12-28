@@ -2053,6 +2053,8 @@ void testAnikotoEnglishSource() {
     EXPECT(error.empty() && episodes.size() == 2);
     EXPECT(episodes[0].number == 1 && episodes[0].hasSub &&
            episodes[0].dataIds == "FIRST_IDS");
+    EXPECT(episodes[0].hasDub);
+    EXPECT(!episodes[1].hasDub);
     EXPECT(episodes[0].title == "Episode 1 · The Journey's End");
     EXPECT(episodes[1].number == 2 && episodes[1].title == "Episode 2 · Second");
 
@@ -2094,6 +2096,100 @@ void testAnikotoEnglishSource() {
     const auto rule = makeAnikotoEnglishRule();
     EXPECT(isAnikotoEnglishRule(rule));
     EXPECT(std::string(rule.name).find("English") != std::string::npos);
+    EXPECT(!isAnikotoEnglishDubRule(rule));
+
+    const auto dubRule = makeAnikotoEnglishDubRule();
+    EXPECT(isAnikotoEnglishRule(dubRule));
+    EXPECT(isAnikotoEnglishDubRule(dubRule));
+    EXPECT(std::string(dubRule.name).find("dub") != std::string::npos);
+
+    struct AnikotoHttp : MockHttp {
+        kazumi::HttpResponse send(const kazumi::HttpRequest& req) override {
+            lastUrl = req.url;
+            lastMethod = req.method;
+            lastBody = req.body;
+            lastHeaders = req.headers;
+            if (req.url.find("/search?keyword=") != std::string::npos) {
+                return {200,
+                        R"(<a class="name d-title" href="https://anikototv.bz/watch/frieren-c6fbj/ep-1">Frieren: Beyond Journey&#039;s End</a>)",
+                        ""};
+            }
+            if (req.url.find("/watch/frieren-c6fbj/ep-1") != std::string::npos) {
+                return {200, R"(<div id="watch-main" data-id="6351"></div>)", ""};
+            }
+            if (req.url.find("/ajax/episode/list/6351") != std::string::npos) {
+                return {200,
+                        R"({"status":200,"result":"<a href='#' data-num='1' data-sub='1' data-dub='1' data-ids='EP1'><b>1</b><span class='d-title'>The Journey</span></a>"})",
+                        ""};
+            }
+            if (req.url.find("/ajax/server/list?servers=") != std::string::npos) {
+                return {200,
+                        R"({"status":200,"result":"<div class='type' data-type='sub'><ul><li data-link-id='sublink'>Vidstream-2</li></ul></div><div class='type' data-type='dub'><ul><li data-link-id='dublink'>Vidstream-2</li></ul></div>"})",
+                        ""};
+            }
+            if (req.url.find("/ajax/server?get=dublink") != std::string::npos) {
+                return {200,
+                        R"({"status":200,"result":{"url":"https://embed.test/e/dub"}})",
+                        ""};
+            }
+            if (req.url.find("/ajax/server?get=sublink") != std::string::npos) {
+                return {200,
+                        R"({"status":200,"result":{"url":"https://embed.test/e/sub"}})",
+                        ""};
+            }
+            if (req.url == "https://embed.test/e/dub") {
+                return {200, R"(<div data-id="666"></div>)", ""};
+            }
+            if (req.url == "https://embed.test/e/sub") {
+                return {200, R"(<div data-id="555"></div>)", ""};
+            }
+            if (req.url.find("https://embed.test/stream/getSources?id=") != std::string::npos) {
+                return {200,
+                        R"({"sources":{"file":"https://cdn.test/master.m3u8"},"tracks":[{"kind":"captions","label":"English","file":"https://cdn.test/eng.vtt"}]})",
+                        ""};
+            }
+            return {404, "", "unexpected URL: " + req.url};
+        }
+    };
+    AnikotoHttp anikotoHttp;
+    BangumiItem item;
+    item.name = "葬送のフリーレン";
+    item.nameCn = "葬送的芙莉莲";
+
+    const auto subResult = queryAnikotoEnglishForSubject(anikotoHttp, 0, item);
+    EXPECT(subResult.ok());
+    EXPECT(subResult.ruleName == anikotoEnglishRuleName());
+    EXPECT(subResult.roads.size() == 1);
+    EXPECT(subResult.roads.size() == 1 && subResult.roads[0].name == "English · Vidstream-2");
+    EXPECT(subResult.roads.size() == 1 && subResult.roads[0].episodes.size() == 1);
+    EXPECT(subResult.roads.size() == 1 &&
+           subResult.roads[0].episodes[0].playUrl.find("type=dub") == std::string::npos);
+
+    const auto dubResult = queryAnikotoEnglishForSubject(anikotoHttp, 1, item, true);
+    EXPECT(dubResult.ok());
+    EXPECT(dubResult.ruleName == anikotoEnglishDubRuleName());
+    EXPECT(dubResult.roads.size() == 1);
+    EXPECT(dubResult.roads.size() == 1 && dubResult.roads[0].name == "English dub · Vidstream-2");
+    EXPECT(dubResult.roads.size() == 1 && dubResult.roads[0].episodes.size() == 1);
+    EXPECT(dubResult.roads.size() == 1 &&
+           dubResult.roads[0].episodes[0].playUrl.find("type=dub") != std::string::npos);
+
+    if (!subResult.roads.empty() && !subResult.roads[0].episodes.empty()) {
+        const auto resolved =
+            resolveAnikotoEnglishEpisode(anikotoHttp, subResult.roads[0].episodes[0].playUrl);
+        EXPECT(resolved.ok());
+        EXPECT(resolved.url == "https://cdn.test/master.m3u8");
+        EXPECT(resolved.resolverName == "anikoto-english");
+        EXPECT(resolved.subtitles.size() == 1 && resolved.subtitles[0].label == "English");
+    }
+    if (!dubResult.roads.empty() && !dubResult.roads[0].episodes.empty()) {
+        const auto resolved =
+            resolveAnikotoEnglishEpisode(anikotoHttp, dubResult.roads[0].episodes[0].playUrl);
+        EXPECT(resolved.ok());
+        EXPECT(resolved.url == "https://cdn.test/master.m3u8");
+        EXPECT(resolved.resolverName == "anikoto-english-dub");
+        EXPECT(resolved.subtitles.size() == 1 && resolved.subtitles[0].label == "English");
+    }
 
     const std::string subtitleUrl = "https://cdn.example/subtitles/eng-2.vtt";
     EXPECT(subtitleCacheFileName(subtitleUrl) == subtitleCacheFileName(subtitleUrl));

@@ -220,10 +220,12 @@ std::string ajaxResultText(const std::string& jsonText, std::string* error) {
 }
 
 std::string pseudoEpisodeUrl(const std::string& origin, const std::string& animeId, int number,
-                             const std::string& server) {
-    return std::string(kPseudoPrefix) + "episode/" + animeId + "/" + std::to_string(number) +
-           "?server=" + RuleEngine::urlEncode(server) + "&origin=" +
-           RuleEngine::urlEncode(origin);
+                             const std::string& server, bool dub) {
+    std::string url = std::string(kPseudoPrefix) + "episode/" + animeId + "/" +
+                      std::to_string(number) + "?server=" + RuleEngine::urlEncode(server) +
+                      "&origin=" + RuleEngine::urlEncode(origin);
+    if (dub) url += "&type=dub";
+    return url;
 }
 
 struct PseudoEpisode {
@@ -231,6 +233,7 @@ struct PseudoEpisode {
     int number = 0;
     std::string server;
     std::string origin;
+    bool dub = false;
 };
 
 bool parsePseudoEpisodeUrl(const std::string& url, PseudoEpisode* out) {
@@ -255,6 +258,7 @@ bool parsePseudoEpisodeUrl(const std::string& url, PseudoEpisode* out) {
             const std::string value = percentDecode(pair.substr(eq + 1));
             if (key == "server") out->server = value;
             else if (key == "origin") out->origin = value;
+            else if (key == "type") out->dub = value == "dub";
         }
     }
     return true;
@@ -343,15 +347,28 @@ std::string serverEmbedUrl(const std::string& jsonText, std::string* error) {
 }  // namespace
 
 const char* anikotoEnglishRuleName() { return "AnikotoTV · English softsub"; }
+const char* anikotoEnglishDubRuleName() { return "AnikotoTV · English dub"; }
 
 bool isAnikotoEnglishRule(const KazumiRule& rule) {
     return rule.baseUrl.rfind(kPseudoPrefix, 0) == 0;
+}
+
+bool isAnikotoEnglishDubRule(const KazumiRule& rule) {
+    return isAnikotoEnglishRule(rule) && rule.baseUrl.find("type=dub") != std::string::npos;
 }
 
 KazumiRule makeAnikotoEnglishRule() {
     KazumiRule rule;
     rule.name = anikotoEnglishRuleName();
     rule.baseUrl = "en-anikoto://catalog";
+    rule.searchMode = "english-json";
+    return rule;
+}
+
+KazumiRule makeAnikotoEnglishDubRule() {
+    KazumiRule rule;
+    rule.name = anikotoEnglishDubRuleName();
+    rule.baseUrl = "en-anikoto://catalog?type=dub";
     rule.searchMode = "english-json";
     return rule;
 }
@@ -406,7 +423,10 @@ std::vector<AnikotoEpisode> parseAnikotoEpisodeHtml(const std::string& html, std
             AnikotoEpisode episode;
             episode.number = std::atoi(numText.c_str());
             episode.dataIds = attr(tag, "data-ids");
-            episode.hasSub = attr(tag, "data-sub") != "0" && !episode.dataIds.empty();
+            const std::string subFlag = attr(tag, "data-sub");
+            const std::string dubFlag = attr(tag, "data-dub");
+            episode.hasSub = subFlag != "0" && !episode.dataIds.empty();
+            episode.hasDub = !dubFlag.empty() && dubFlag != "0" && !episode.dataIds.empty();
             const size_t close = html.find("</a>", openEnd);
             if (close != std::string::npos && episode.number > 0) {
                 episode.title = stripTags(html.substr(openEnd + 1, close - openEnd - 1));
@@ -566,10 +586,10 @@ AnikotoSourcePayload parseMegaPlaySourceJson(const std::string& jsonText) {
 }
 
 RuleQueryResult queryAnikotoEnglishForSubject(IHttpClient& http, std::size_t ruleIndex,
-                                               const BangumiItem& item) {
+                                               const BangumiItem& item, bool dub) {
     RuleQueryResult out;
     out.ruleIndex = ruleIndex;
-    out.ruleName = anikotoEnglishRuleName();
+    out.ruleName = dub ? anikotoEnglishDubRuleName() : anikotoEnglishRuleName();
     const std::vector<std::string> keywords = {item.name, item.nameCn, item.displayName()};
     std::vector<SearchHit> hits;
     std::string lastError = uiText("AnikotoTV 搜索失败");
@@ -634,15 +654,17 @@ RuleQueryResult queryAnikotoEnglishForSubject(IHttpClient& http, std::size_t rul
         out.error = episodesError.empty() ? uiText("AnikotoTV 未解析到剧集") : episodesError;
         return out;
     }
-    const auto firstSub = std::find_if(episodes.begin(), episodes.end(),
-                                       [](const AnikotoEpisode& ep) { return ep.hasSub; });
-    if (firstSub == episodes.end()) {
-        out.error = uiText("AnikotoTV 没有 sub 线路");
+    const auto firstEpisode = std::find_if(episodes.begin(), episodes.end(),
+                                           [dub](const AnikotoEpisode& ep) {
+                                               return dub ? ep.hasDub : ep.hasSub;
+                                           });
+    if (firstEpisode == episodes.end()) {
+        out.error = uiText(dub ? "AnikotoTV 没有 dub 线路" : "AnikotoTV 没有 sub 线路");
         return out;
     }
     const std::string serverJson =
         httpGet(http, origin + "/ajax/server/list?servers=" +
-                           RuleEngine::urlEncode(firstSub->dataIds),
+                           RuleEngine::urlEncode(firstEpisode->dataIds),
                 ajaxHeaders(detailUrl), 20);
     std::string serverError;
     const std::string serverHtml = ajaxResultText(serverJson, &serverError);
@@ -651,28 +673,30 @@ RuleQueryResult queryAnikotoEnglishForSubject(IHttpClient& http, std::size_t rul
         return out;
     }
     const auto servers = parseAnikotoServerHtml(serverHtml);
-    std::vector<std::string> subServers;
+    const std::string serverType = dub ? "dub" : "sub";
+    std::vector<std::string> serverNames;
     for (const auto& server : servers) {
-        if (server.type == "sub" &&
-            std::find(subServers.begin(), subServers.end(), server.name) == subServers.end()) {
-            subServers.push_back(server.name);
+        if (server.type == serverType &&
+            std::find(serverNames.begin(), serverNames.end(), server.name) == serverNames.end()) {
+            serverNames.push_back(server.name);
         }
     }
-    if (subServers.empty()) {
-        out.error = uiText("AnikotoTV 没有可用的 sub 线路");
+    if (serverNames.empty()) {
+        out.error = uiText(dub ? "AnikotoTV 没有可用的 dub 线路"
+                               : "AnikotoTV 没有可用的 sub 线路");
         return out;
     }
-    for (const auto& name : subServers) {
+    for (const auto& name : serverNames) {
         Road road;
         // The explicit "English" prefix makes the source contract visible in
         // the road picker; the caption list is still verified at resolve time.
-        road.name = "English · " + name;
+        road.name = std::string(dub ? "English dub · " : "English · ") + name;
         for (const auto& ep : episodes) {
-            if (!ep.hasSub) continue;
+            if (!(dub ? ep.hasDub : ep.hasSub)) continue;
             EpisodeItem itemEp;
             itemEp.index = ep.number;
             itemEp.title = ep.title;
-            itemEp.playUrl = pseudoEpisodeUrl(origin, animeId, ep.number, name);
+            itemEp.playUrl = pseudoEpisodeUrl(origin, animeId, ep.number, name, dub);
             road.episodes.push_back(std::move(itemEp));
         }
         if (!road.episodes.empty()) out.roads.push_back(std::move(road));
@@ -682,12 +706,12 @@ RuleQueryResult queryAnikotoEnglishForSubject(IHttpClient& http, std::size_t rul
 
 ResolvedStream resolveAnikotoEnglishEpisode(IHttpClient& http, const std::string& playUrl) {
     ResolvedStream out;
-    out.resolverName = "anikoto-english";
     PseudoEpisode pseudo;
     if (!parsePseudoEpisodeUrl(playUrl, &pseudo)) {
         out.error = uiText("不是 AnikotoTV 播放地址");
         return out;
     }
+    out.resolverName = pseudo.dub ? "anikoto-english-dub" : "anikoto-english";
     const std::string origin = pseudo.origin.empty() ? std::string(kMirrorBz) : pseudo.origin;
     const std::string watchUrl = origin + "/watch/ep-" + std::to_string(pseudo.number);
     std::string episodesError;
@@ -702,10 +726,12 @@ ResolvedStream resolveAnikotoEnglishEpisode(IHttpClient& http, const std::string
     const auto episodes = parseAnikotoEpisodeHtml(episodeHtml, &episodesError);
     const auto episode = std::find_if(episodes.begin(), episodes.end(),
                                       [&](const AnikotoEpisode& ep) {
-                                          return ep.number == pseudo.number && ep.hasSub;
+                                          return ep.number == pseudo.number &&
+                                                 (pseudo.dub ? ep.hasDub : ep.hasSub);
                                       });
     if (episode == episodes.end()) {
-        out.error = uiText("AnikotoTV 该集没有英语 sub 线路");
+        out.error = uiText(pseudo.dub ? "AnikotoTV 该集没有英语 dub 线路"
+                                      : "AnikotoTV 该集没有英语 sub 线路");
         return out;
     }
     const std::string serverJson =
@@ -719,15 +745,18 @@ ResolvedStream resolveAnikotoEnglishEpisode(IHttpClient& http, const std::string
         return out;
     }
     const auto servers = parseAnikotoServerHtml(serverHtml);
+    const std::string serverType = pseudo.dub ? "dub" : "sub";
     auto server = std::find_if(servers.begin(), servers.end(), [&](const AnikotoServer& entry) {
-        return entry.type == "sub" && entry.name == pseudo.server;
+        return entry.type == serverType && entry.name == pseudo.server;
     });
     if (server == servers.end()) {
-        server = std::find_if(servers.begin(), servers.end(),
-                              [](const AnikotoServer& entry) { return entry.type == "sub"; });
+        server = std::find_if(servers.begin(), servers.end(), [&](const AnikotoServer& entry) {
+            return entry.type == serverType;
+        });
     }
     if (server == servers.end()) {
-        out.error = uiText("AnikotoTV 没有可用的英语 sub 服务器");
+        out.error = uiText(pseudo.dub ? "AnikotoTV 没有可用的英语 dub 服务器"
+                                      : "AnikotoTV 没有可用的英语 sub 服务器");
         return out;
     }
     const std::string serverResponse =

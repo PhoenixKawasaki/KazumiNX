@@ -13,9 +13,9 @@ namespace kazumi {
 
 // AnikotoTV is a native, non-KazumiRules English source. Every accepted
 // episode must expose a real soft English caption track, and playback is
-// rejected if that track cannot be fetched and validated. Sub (not dub) roads
-// are used, but even those are accepted only after inspecting the MegaPlay
-// caption list for "English".
+// rejected if that track cannot be fetched and validated. Both the sub and
+// English-dub server groups are supported; each group is accepted only after
+// inspecting the MegaPlay caption list for "English".
 struct AnikotoServer {
     std::string type;
     std::string name;
@@ -27,6 +27,7 @@ struct AnikotoEpisode {
     std::string title;
     std::string dataIds;
     bool hasSub = false;
+    bool hasDub = false;
 };
 
 struct AnikotoSourcePayload {
@@ -37,13 +38,17 @@ struct AnikotoSourcePayload {
 };
 
 const char* anikotoEnglishRuleName();
+const char* anikotoEnglishDubRuleName();
 bool isAnikotoEnglishRule(const KazumiRule& rule);
+bool isAnikotoEnglishDubRule(const KazumiRule& rule);
 KazumiRule makeAnikotoEnglishRule();
+KazumiRule makeAnikotoEnglishDubRule();
 
 // Search -> cross-language/top-result match -> watch page -> episode/server
-// lists. Episode playUrl values are en-anikoto:// pseudo URLs resolved later.
+// lists. With dub=true, only dub server groups are returned. Episode playUrl
+// values are en-anikoto:// pseudo URLs resolved later.
 RuleQueryResult queryAnikotoEnglishForSubject(IHttpClient& http, std::size_t ruleIndex,
-                                               const BangumiItem& item);
+                                               const BangumiItem& item, bool dub = false);
 
 // Resolve a pseudo episode URL to HLS + a verified English VTT URL. Network
 // failures and missing English captions are returned as errors, never throws.
